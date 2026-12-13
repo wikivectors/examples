@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("cited-answer", "crewai-agent", "fact-check", "ground-any-llm", "openai-agents", "tool-calling-agent", "watch-pages"):
+for d in ("cited-answer", "crewai-agent", "fact-check", "ground-any-llm", "openai-agents", "smolagents-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -27,6 +27,7 @@ import chat  # noqa: E402
 import check  # noqa: E402
 import crew  # noqa: E402
 import researcher  # noqa: E402
+import smol_agent  # noqa: E402
 import watch  # noqa: E402
 
 SRC = {"ref": 1, "title": "2026 FIFA World Cup", "section": "Final", "url": "https://en.wikipedia.org/wiki/2026_FIFA_World_Cup",
@@ -600,6 +601,72 @@ class OpenAIAgentsExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(researcher.main(["researcher.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class SmolagentsExample(unittest.TestCase):
+    def test_build_model_env_providers(self):
+        def fake_model(**kw):
+            return kw
+
+        m = smol_agent.build_model(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            model_cls=fake_model,
+        )
+        self.assertEqual(m, {"model_id": "qwen3-coder-32k:latest", "api_base": "http://localhost:11434/v1", "api_key": "ollama"})
+
+        self.assertEqual(
+            smol_agent.build_model({"OPENAI_API_KEY": "sk-test"}, model_cls=fake_model),
+            {"model_id": "gpt-4o-mini", "api_key": "sk-test"},
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            smol_agent.build_model({"LLM_BASE_URL": "http://localhost:11434/v1"}, model_cls=fake_model)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            smol_agent.build_model({}, model_cls=fake_model)
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_wires_tools_model_code_flag_and_prints_result(self):
+        seen = {}
+
+        def fake_tools(limit=3, only=None):
+            seen["tools"] = (limit, only)
+            return ["t1", "t2"]
+
+        def fake_model():
+            return "fake-model"
+
+        class FakeAgent:
+            def run(self, q):
+                seen["question"] = q
+                return "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        def fake_agent(tools, model, use_code=False):
+            seen["agent"] = (tools, model, use_code)
+            return FakeAgent()
+
+        out = io.StringIO()
+        code = smol_agent.main(
+            ["smol_agent.py", "--code", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_tools=fake_tools,
+            make_model=fake_model,
+            make_agent=fake_agent,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["tools"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent"], (["t1", "t2"], "fake-model", True))
+        self.assertEqual(seen["question"], "Who won?")
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(smol_agent.main(["smol_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(smol_agent.main(["smol_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 
