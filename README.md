@@ -22,6 +22,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | Example | What it does |
 |---|---|
 | [cited-answer](cited-answer/answer.py) | Ask a question, get a short answer and its sources. When Wikipedia doesn't say, you get "No answer" with the reason. |
+| [fact-check](fact-check/check.py) | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
 | [ground-any-llm](ground-any-llm/chat.py) | Give any chat model today's Wikipedia: OpenAI, OpenRouter, Groq, or a local model in Ollama or LM Studio. It searches first, then the model answers only from the paragraphs it found and cites them. |
 | [watch-pages](watch-pages/watch.py) | Watch pages for edits. It prints each edit with its diff link, and can also post it to a Slack or Discord webhook. |
 
@@ -32,6 +33,11 @@ pip install -r requirements.txt
 export WIKIVECTORS_KEY=wv_live_...    # free key, 1,000 searches a month: https://wikivectors.com/#get-key
 
 python cited-answer/answer.py "Who won the 2026 FIFA World Cup?"
+
+python fact-check/check.py \
+  "Spain won the 2026 FIFA World Cup." \
+  "Mount Everest is in Africa." \
+  "A day on Venus is longer than a year on Venus."
 
 # a local model in Ollama, no other key needed:
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=gemma3:12b
@@ -57,7 +63,7 @@ Sources (Wikipedia, CC BY-SA 4.0):
 ## Costs
 
 - A search costs 1 from your monthly allowance.
-- An answer costs 5.
+- An answer costs 5 (each check in `fact-check` costs 5; any check that fails is not charged).
 - In watch-pages, each poll costs 1, however many pages you watch.
 
 After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https://wikivectors.com/#pricing).

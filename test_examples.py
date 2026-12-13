@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("cited-answer", "ground-any-llm", "watch-pages"):
+for d in ("cited-answer", "fact-check", "ground-any-llm", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -22,6 +22,7 @@ except ImportError:  # the examples import it; the tests never call it
 
 import answer  # noqa: E402
 import chat  # noqa: E402
+import check  # noqa: E402
 import watch  # noqa: E402
 
 SRC = {"ref": 1, "title": "2026 FIFA World Cup", "section": "Final", "url": "https://en.wikipedia.org/wiki/2026_FIFA_World_Cup",
@@ -29,11 +30,16 @@ SRC = {"ref": 1, "title": "2026 FIFA World Cup", "section": "Final", "url": "htt
 
 
 class FakeWV:
-    def __init__(self, answer=None, results=None, change_pages=None):
+    def __init__(self, answer=None, results=None, change_pages=None, check_batches=None):
         self._answer, self._results, self._pages, self.calls = answer, results or [], change_pages or [], []
+        self._check_batches, self.check_calls = list(check_batches or []), []
 
     def answer(self, q):
         return self._answer
+
+    def checks(self, items, type=None):
+        self.check_calls.append((list(items), type))
+        return self._check_batches.pop(0) if self._check_batches else {"checks": [], "answered": 0, "searches_charged": 0}
 
     def search(self, q, limit=None):
         return self._results
@@ -130,6 +136,90 @@ class WatchPages(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertIn("Taylor Swift edited", got[0]["content"])
         self.assertEqual(got[0]["content"], got[0]["text"])
+
+
+class FactCheck(unittest.TestCase):
+    def test_batch_verdicts_with_permalinks(self):
+        wv = FakeWV(check_batches=[{
+            "checks": [
+                {"name": "claim_1", "question": "Is this claim true? Claim: Spain won the 2026 FIFA World Cup.",
+                 "type": "yes_no", "answered": True, "value": True, "answer": "Yes",
+                 "detail": "Spain won the 2026 FIFA World Cup [1].", "sources": [SRC]},
+                {"name": "claim_2", "question": "Is this claim true? Claim: Mount Everest is in Africa.",
+                 "type": "yes_no", "answered": True, "value": False, "answer": "No",
+                 "detail": "Mount Everest is in the Himalayas [1].", "sources": [SRC]},
+                {"name": "claim_3", "question": "Is this claim true? Claim: My cat is named Biscuit.",
+                 "type": "yes_no", "answered": False, "value": None, "no_answer_reason": "weak fit", "sources": []},
+            ],
+            "answered": 2,
+            "searches_charged": 15,
+        }])
+        out = io.StringIO()
+        code = check.main([
+            "check.py",
+            "Spain won the 2026 FIFA World Cup.",
+            "Mount Everest is in Africa.",
+            "My cat is named Biscuit.",
+        ], wv, out)
+        self.assertEqual(code, 0)
+        text = out.getvalue()
+        self.assertIn("TRUE", text)
+        self.assertIn("FALSE", text)
+        self.assertIn("NO ANSWER", text)
+        self.assertIn("weak fit", text)
+        self.assertIn("oldid=1390648811", text)
+        self.assertIn("CC BY-SA 4.0", text)
+        sent, kind = wv.check_calls[0]
+        self.assertEqual(kind, "yes_no")
+        self.assertEqual(len(sent), 3)
+        self.assertIn("Spain won the 2026 FIFA World Cup.", sent[0]["question"])
+
+    def test_file_chunks_over_ten_and_skips_comments(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as f:
+            f.write("# sample claims\n\n" + "\n".join(f"Claim {i}." for i in range(1, 13)) + "\n")
+            path = f.name
+        try:
+            def make_batch(n):
+                return {
+                    "checks": [{"name": f"claim_{i}", "answered": True, "value": True, "answer": "Yes",
+                                "detail": "Supported [1].", "sources": [SRC]} for i in range(n)],
+                    "answered": n, "searches_charged": 5 * n,
+                }
+            wv = FakeWV(check_batches=[make_batch(10), make_batch(2)])
+            out = io.StringIO()
+            code = check.main(["check.py", "--file", path], wv, out)
+            self.assertEqual(code, 0)
+            self.assertEqual([len(c[0]) for c in wv.check_calls], [10, 2])
+            self.assertIn("12/12 answered", out.getvalue())
+        finally:
+            os.remove(path)
+
+    def test_custom_type_sends_questions_as_is(self):
+        wv = FakeWV(check_batches=[{
+            "checks": [{"name": "claim_1", "type": "number", "answered": True, "value": 1815,
+                        "answer": "1815", "detail": "Born in 1815 [1].", "sources": [SRC]}],
+            "answered": 1, "searches_charged": 5,
+        }])
+        out = io.StringIO()
+        code = check.main(["check.py", "--type", "number", "In what year was Ada Lovelace born?"], wv, out)
+        self.assertEqual(code, 0)
+        self.assertEqual(wv.check_calls[0][1], "number")
+        self.assertEqual(wv.check_calls[0][0][0]["question"], "In what year was Ada Lovelace born?")
+        self.assertIn("1815", out.getvalue())
+
+    def test_usage_and_all_unanswered_exit_codes(self):
+        out = io.StringIO()
+        self.assertEqual(check.main(["check.py"], FakeWV(), out), 2)
+        self.assertIn("Usage", out.getvalue())
+
+        wv = FakeWV(check_batches=[{
+            "checks": [{"name": "claim_1", "answered": False, "value": None,
+                        "no_answer_reason": "weak fit", "sources": []}],
+            "answered": 0, "searches_charged": 5,
+        }])
+        out2 = io.StringIO()
+        self.assertEqual(check.main(["check.py", "My cat is named Biscuit."], wv, out2), 1)
 
 
 if __name__ == "__main__":
