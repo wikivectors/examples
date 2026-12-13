@@ -16,7 +16,7 @@ We tested each one. Full method and data in the linked guides.
 
 ## What's in this repo
 
-Small Python and Node.js apps that use current English Wikipedia through [WikiVectors](https://wikivectors.com).
+Small Python, Node.js, and Go apps that use current English Wikipedia through [WikiVectors](https://wikivectors.com).
 Each one is a single file. Every passage comes with its Wikipedia link and revision.
 
 | Example | Language | What it does |
@@ -24,6 +24,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [cited-answer](cited-answer/answer.py) | Python | Ask a question, get a short answer and its sources. When Wikipedia doesn't say, you get "No answer" with the reason. |
 | [tool-calling-agent](tool-calling-agent/agent.py) | Python | Tool-calling agent for OpenAI (or Ollama, Groq, OpenRouter), Anthropic, and Google Gemini using `wikivectors.tools` (5 Wikipedia tools, zero extra packages). |
 | [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
+| [go-tool-calling-agent](go-tool-calling-agent/main.go) | Go | The same OpenAI / Anthropic / Gemini tool-calling agent in Go using `github.com/wikivectors/wikivectors-go/tools` (Go 1.22+, zero extra dependencies beyond `wikivectors-go`). |
 | [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
 | [node-fact-check](node-fact-check/check.mjs) | Node.js | The same parallel batch fact-checker in plain JavaScript (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [ground-any-llm](ground-any-llm/chat.py) | Python | Give any chat model today's Wikipedia: OpenAI, OpenRouter, Groq, or a local model in Ollama or LM Studio. It searches first, then the model answers only from the paragraphs it found and cites them. |
@@ -67,6 +68,15 @@ export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
 ```
 
+Go (1.22+):
+
+```bash
+cd go-tool-calling-agent
+export WIKIVECTORS_KEY=wv_live_...
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+go run . "Who won the 2026 FIFA World Cup, and what was the score in the final?"
+```
+
 On Windows PowerShell, set the key with `$env:WIKIVECTORS_KEY = "wv_live_..."`.
 
 Real output, 2026-12-10, from `gemma3:12b` running in Ollama. The model itself was trained long before the final:
@@ -94,6 +104,7 @@ After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https:/
 ```bash
 python -m unittest discover -s . -p "test_*.py"
 node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs
+(cd go-tool-calling-agent && go test ./...)
 ```
 
 They use fake clients, so they need no key and no network.
@@ -102,6 +113,7 @@ They use fake clients, so they need no key and no network.
 
 - [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has a LangChain retriever and LlamaIndex tools.
 - [JavaScript client](https://www.npmjs.com/package/wikivectors).
+- [Go client](https://pkg.go.dev/github.com/wikivectors/wikivectors-go) (`github.com/wikivectors/wikivectors-go`).
 - [MCP server](https://wikivectors.com/docs/mcp) for Claude, ChatGPT, Cursor and other agents.
 
 Wikipedia text is CC BY-SA 4.0: keep the links when you show it. The code here is MIT.
