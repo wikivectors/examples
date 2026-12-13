@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("agno-agent", "cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "microsoft-agent-framework", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
+for d in ("agno-agent", "autogen-agent", "cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "microsoft-agent-framework", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -26,6 +26,7 @@ import af_agent  # noqa: E402
 import agent  # noqa: E402
 import agno_agent  # noqa: E402
 import answer  # noqa: E402
+import autogen_agent  # noqa: E402
 import chat  # noqa: E402
 import check  # noqa: E402
 import crew  # noqa: E402
@@ -1119,6 +1120,110 @@ class MicrosoftAgentFrameworkExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(af_agent.main(["af_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class AutoGenExample(unittest.TestCase):
+    def test_build_client_env_providers(self):
+        def fake_openai(**kw):
+            return ("openai", kw)
+
+        def fake_anthropic(**kw):
+            return ("anthropic", kw)
+
+        c = autogen_agent.build_client(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            openai_cls=fake_openai,
+        )
+        self.assertEqual(
+            c,
+            (
+                "openai",
+                {
+                    "model": "qwen3-coder-32k:latest",
+                    "base_url": "http://localhost:11434/v1",
+                    "api_key": "ollama",
+                    "model_info": {
+                        "vision": False,
+                        "function_calling": True,
+                        "json_output": True,
+                        "family": "unknown",
+                        "structured_output": False,
+                    },
+                },
+            ),
+        )
+
+        self.assertEqual(
+            autogen_agent.build_client({"OPENAI_API_KEY": "sk-test"}, openai_cls=fake_openai),
+            ("openai", {"model": "gpt-4o-mini", "api_key": "sk-test"}),
+        )
+        self.assertEqual(
+            autogen_agent.build_client({"ANTHROPIC_API_KEY": "sk-ant-test"}, anthropic_cls=fake_anthropic),
+            ("anthropic", {"model": "claude-sonnet-4-0", "api_key": "sk-ant-test"}),
+        )
+        self.assertEqual(
+            autogen_agent.build_client({"GEMINI_API_KEY": "gm-test"}, openai_cls=fake_openai),
+            ("openai", {"model": "gemini-2.5-flash", "api_key": "gm-test"}),
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            autogen_agent.build_client({"LLM_BASE_URL": "http://localhost:11434/v1"}, openai_cls=fake_openai)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            autogen_agent.build_client({})
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_wires_tools_client_closes_and_prints_result(self):
+        seen = {"closed": False}
+
+        def fake_tools(limit=3, only=None):
+            seen["tools"] = (limit, only)
+            return ["fake-tool"]
+
+        class FakeClient:
+            async def close(self):
+                seen["closed"] = True
+
+        fake_client_obj = FakeClient()
+
+        class FakeMessage:
+            content = "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        class FakeResult:
+            messages = [FakeMessage()]
+
+        class FakeAgent:
+            async def run(self, task):
+                seen["question"] = task
+                return FakeResult()
+
+        def fake_agent(tools, client):
+            seen["agent"] = (tools, client)
+            return FakeAgent()
+
+        out = io.StringIO()
+        code = autogen_agent.main(
+            ["autogen_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_tools=fake_tools,
+            make_client=lambda: fake_client_obj,
+            make_agent=fake_agent,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["tools"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent"], (["fake-tool"], fake_client_obj))
+        self.assertEqual(seen["question"], "Who won?")
+        self.assertTrue(seen["closed"])
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(autogen_agent.main(["autogen_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(autogen_agent.main(["autogen_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 
