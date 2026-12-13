@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("cited-answer", "crewai-agent", "fact-check", "ground-any-llm", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "tool-calling-agent", "watch-pages"):
+for d in ("cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -21,6 +21,7 @@ except ImportError:  # the examples import it; the tests never call it
     sys.modules["wikivectors"] = mock.MagicMock()
     sys.modules["wikivectors.tools"] = mock.MagicMock()
 
+import adk_agent  # noqa: E402
 import agent  # noqa: E402
 import answer  # noqa: E402
 import chat  # noqa: E402
@@ -756,6 +757,87 @@ class PydanticAIExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(pydantic_agent.main(["pydantic_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class GoogleADKExample(unittest.TestCase):
+    def test_build_model_env_providers(self):
+        def fake_litellm(**kw):
+            return ("litellm", kw)
+
+        m = adk_agent.build_model(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            litellm_cls=fake_litellm,
+        )
+        self.assertEqual(
+            m,
+            ("litellm", {"model": "openai/qwen3-coder-32k:latest", "api_base": "http://localhost:11434/v1", "api_key": "ollama"}),
+        )
+
+        self.assertEqual(
+            adk_agent.build_model({"ADK_MODEL": "gemini-2.5-pro"}),
+            "gemini-2.5-pro",
+        )
+        self.assertEqual(
+            adk_agent.build_model({"GEMINI_API_KEY": "gm-test"}),
+            "gemini-2.5-flash",
+        )
+        self.assertEqual(
+            adk_agent.build_model({"OPENAI_API_KEY": "sk-test"}, litellm_cls=fake_litellm),
+            ("litellm", {"model": "openai/gpt-4o-mini"}),
+        )
+        self.assertEqual(
+            adk_agent.build_model({"ANTHROPIC_API_KEY": "sk-ant-test"}, litellm_cls=fake_litellm),
+            ("litellm", {"model": "anthropic/claude-sonnet-4-0"}),
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            adk_agent.build_model({"LLM_BASE_URL": "http://localhost:11434/v1"}, litellm_cls=fake_litellm)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            adk_agent.build_model({}, litellm_cls=fake_litellm)
+        self.assertIn("GEMINI_API_KEY", str(ctx2.exception))
+
+    def test_main_wires_toolset_model_and_prints_result(self):
+        seen = {}
+
+        def fake_toolset(limit=3, only=None):
+            seen["toolset"] = (limit, only)
+            return "fake-toolset"
+
+        def fake_model():
+            return "fake-model"
+
+        def fake_agent(toolset, model):
+            seen["agent"] = (toolset, model)
+            return "fake-agent"
+
+        def fake_runner(agent_obj, question):
+            seen["run"] = (agent_obj, question)
+            return "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        out = io.StringIO()
+        code = adk_agent.main(
+            ["adk_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_toolset=fake_toolset,
+            make_model=fake_model,
+            make_agent=fake_agent,
+            runner=fake_runner,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["toolset"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent"], ("fake-toolset", "fake-model"))
+        self.assertEqual(seen["run"], ("fake-agent", "Who won?"))
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(adk_agent.main(["adk_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(adk_agent.main(["adk_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 
