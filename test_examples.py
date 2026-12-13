@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("agno-agent", "cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
+for d in ("agno-agent", "cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "microsoft-agent-framework", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -22,6 +22,7 @@ except ImportError:  # the examples import it; the tests never call it
     sys.modules["wikivectors.tools"] = mock.MagicMock()
 
 import adk_agent  # noqa: E402
+import af_agent  # noqa: E402
 import agent  # noqa: E402
 import agno_agent  # noqa: E402
 import answer  # noqa: E402
@@ -1023,6 +1024,101 @@ class AgnoAgentExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(agno_agent.main(["agno_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class MicrosoftAgentFrameworkExample(unittest.TestCase):
+    def test_build_client_env_providers(self):
+        def fake_openai_completion(**kw):
+            return ("openai_completion", kw)
+
+        def fake_openai(**kw):
+            return ("openai", kw)
+
+        def fake_anthropic(**kw):
+            return ("anthropic", kw)
+
+        def fake_gemini(**kw):
+            return ("gemini", kw)
+
+        c = af_agent.build_client(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            openai_completion_cls=fake_openai_completion,
+        )
+        self.assertEqual(
+            c,
+            (
+                "openai_completion",
+                {"model": "qwen3-coder-32k:latest", "base_url": "http://localhost:11434/v1", "api_key": "ollama"},
+            ),
+        )
+
+        self.assertEqual(
+            af_agent.build_client({"OPENAI_API_KEY": "sk-test"}, openai_cls=fake_openai),
+            ("openai", {"model": "gpt-4o-mini", "api_key": "sk-test"}),
+        )
+        self.assertEqual(
+            af_agent.build_client({"ANTHROPIC_API_KEY": "sk-ant-test"}, anthropic_cls=fake_anthropic),
+            ("anthropic", {"model": "claude-sonnet-4-0", "api_key": "sk-ant-test"}),
+        )
+        self.assertEqual(
+            af_agent.build_client({"GEMINI_API_KEY": "gm-test"}, gemini_cls=fake_gemini),
+            ("gemini", {"model": "gemini-2.5-flash", "api_key": "gm-test"}),
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            af_agent.build_client(
+                {"LLM_BASE_URL": "http://localhost:11434/v1"},
+                openai_completion_cls=fake_openai_completion,
+            )
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            af_agent.build_client({})
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_wires_tools_client_and_prints_result(self):
+        seen = {}
+
+        def fake_tools(limit=3, only=None):
+            seen["tools"] = (limit, only)
+            return ["fake-tool"]
+
+        def fake_client():
+            return "fake-client"
+
+        class FakeResult:
+            text = "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        class FakeAgent:
+            async def run(self, q):
+                seen["question"] = q
+                return FakeResult()
+
+        def fake_agent(tools, client):
+            seen["agent"] = (tools, client)
+            return FakeAgent()
+
+        out = io.StringIO()
+        code = af_agent.main(
+            ["af_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_tools=fake_tools,
+            make_client=fake_client,
+            make_agent=fake_agent,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["tools"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent"], (["fake-tool"], "fake-client"))
+        self.assertEqual(seen["question"], "Who won?")
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(af_agent.main(["af_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(af_agent.main(["af_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 

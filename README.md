@@ -30,6 +30,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [google-adk-agent](google-adk-agent/adk_agent.py) | Python | Google ADK (`LlmAgent` + `InMemoryRunner`) researcher agent grounded in current English Wikipedia using `wikivectors.google_adk` (`WikiVectorsToolset`, works with Gemini natively or Ollama / OpenAI / Anthropic via LiteLLM). |
 | [strands-agent](strands-agent/strands_agent.py) | Python | AWS Strands Agents (`Agent` + `WikiVectorsToolProvider`) researcher grounded in current English Wikipedia using `wikivectors.strands` (works with Amazon Bedrock natively or Ollama / OpenAI / Anthropic / Gemini). |
 | [agno-agent](agno-agent/agno_agent.py) | Python | Agno (`Agent` + sync/async `WikiVectorsTools` toolkit) researcher grounded in current English Wikipedia using `wikivectors.agno` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
+| [microsoft-agent-framework](microsoft-agent-framework/af_agent.py) | Python | Microsoft Agent Framework (`Agent` + `FunctionTool`) researcher grounded in current English Wikipedia using `wikivectors.agent_framework` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [node-openai-agents](node-openai-agents/researcher.mjs) | Node.js | OpenAI Agents SDK (`@openai/agents`) researcher grounded in current English Wikipedia using `wikivectors/openai-agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [node-mastra-agent](node-mastra-agent/agent.mjs) | Node.js | Mastra (`@mastra/core`) researcher grounded in current English Wikipedia using `wikivectors/mastra` (5 Mastra tools, zero Zod dependency, works with OpenAI, Anthropic, Gemini, or Ollama / Groq / OpenRouter). |
@@ -87,6 +88,10 @@ python strands-agent/strands_agent.py "Who won the 2026 FIFA World Cup, and who 
 # Agno agent (pip install "wikivectors[agno]>=0.24" openai):
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 python agno-agent/agno_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+
+# Microsoft Agent Framework (pip install "wikivectors[agent-framework]>=0.25" agent-framework-openai):
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+python microsoft-agent-framework/af_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 
 python watch-pages/watch.py "Taylor Swift" "Elon Musk"
 ```
@@ -156,7 +161,7 @@ They use fake clients, so they need no key and no network.
 
 ## More
 
-- [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has LangChain, LlamaIndex, CrewAI, OpenAI Agents SDK, smolagents, Pydantic AI, Google ADK, AWS Strands Agents, and Agno tools.
+- [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has LangChain, LlamaIndex, CrewAI, OpenAI Agents SDK, smolagents, Pydantic AI, Google ADK, AWS Strands Agents, Agno, and Microsoft Agent Framework tools.
 - [JavaScript client](https://www.npmjs.com/package/wikivectors).
 - [Go client](https://pkg.go.dev/github.com/wikivectors/wikivectors-go) (`github.com/wikivectors/wikivectors-go`).
 - [MCP server](https://wikivectors.com/docs/mcp) for Claude, ChatGPT, Cursor and other agents.
