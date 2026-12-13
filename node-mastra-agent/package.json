@@ -1,0 +1,17 @@
+{
+  "name": "wikivectors-node-mastra-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mastra (@mastra/core) researcher grounded in current English Wikipedia using wikivectors/mastra.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@mastra/core": "^1.89.0",
+    "wikivectors": "^0.15.0"
+  }
+}
