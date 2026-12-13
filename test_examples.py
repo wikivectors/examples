@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("cited-answer", "crewai-agent", "fact-check", "ground-any-llm", "tool-calling-agent", "watch-pages"):
+for d in ("cited-answer", "crewai-agent", "fact-check", "ground-any-llm", "openai-agents", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -26,6 +26,7 @@ import answer  # noqa: E402
 import chat  # noqa: E402
 import check  # noqa: E402
 import crew  # noqa: E402
+import researcher  # noqa: E402
 import watch  # noqa: E402
 
 SRC = {"ref": 1, "title": "2026 FIFA World Cup", "section": "Final", "url": "https://en.wikipedia.org/wiki/2026_FIFA_World_Cup",
@@ -518,6 +519,87 @@ class CrewAIAgent(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(crew.main(["crew.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class OpenAIAgentsExample(unittest.TestCase):
+    def test_build_model_env_providers(self):
+        seen = {}
+
+        def fake_client(**kw):
+            seen["client"] = kw
+            return "fake-client"
+
+        def fake_chat_model(**kw):
+            seen["chat_model"] = kw
+            return kw
+
+        def fake_disable_tracing(v):
+            seen["tracing_disabled"] = v
+
+        m = researcher.build_model(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            chat_model_cls=fake_chat_model,
+            client_cls=fake_client,
+            disable_tracing=fake_disable_tracing,
+        )
+        self.assertTrue(seen["tracing_disabled"])
+        self.assertEqual(seen["client"], {"base_url": "http://localhost:11434/v1", "api_key": "ollama"})
+        self.assertEqual(m, {"model": "qwen3-coder-32k:latest", "openai_client": "fake-client"})
+
+        self.assertEqual(researcher.build_model({"OPENAI_API_KEY": "sk-test"}), "gpt-4o-mini")
+        self.assertEqual(
+            researcher.build_model({"OPENAI_API_KEY": "sk-test", "LLM_MODEL": "gpt-4.1-mini"}),
+            "gpt-4.1-mini",
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            researcher.build_model({"LLM_BASE_URL": "http://localhost:11434/v1"})
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            researcher.build_model({})
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_wires_tools_model_and_prints_result(self):
+        seen = {}
+
+        def fake_tools(limit=3, only=None):
+            seen["tools"] = (limit, only)
+            return ["t1", "t2"]
+
+        def fake_model():
+            return "gpt-4o-mini"
+
+        def fake_agent(tools, model):
+            seen["agent"] = (tools, model)
+            return "fake-agent"
+
+        def fake_runner(agent_obj, question):
+            seen["run"] = (agent_obj, question)
+            return "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        out = io.StringIO()
+        code = researcher.main(
+            ["researcher.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_tools=fake_tools,
+            make_model=fake_model,
+            make_agent=fake_agent,
+            runner=fake_runner,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["tools"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent"], (["t1", "t2"], "gpt-4o-mini"))
+        self.assertEqual(seen["run"], ("fake-agent", "Who won?"))
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(researcher.main(["researcher.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(researcher.main(["researcher.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 

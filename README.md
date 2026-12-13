@@ -24,6 +24,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [cited-answer](cited-answer/answer.py) | Python | Ask a question, get a short answer and its sources. When Wikipedia doesn't say, you get "No answer" with the reason. |
 | [tool-calling-agent](tool-calling-agent/agent.py) | Python | Tool-calling agent for OpenAI (or Ollama, Groq, OpenRouter), Anthropic, and Google Gemini using `wikivectors.tools` (5 Wikipedia tools, zero extra packages). |
 | [crewai-agent](crewai-agent/crew.py) | Python | CrewAI researcher agent grounded in current English Wikipedia using `wikivectors.crewai` (`BaseTool` subclasses, works with OpenAI, Ollama, Anthropic, or Gemini). |
+| [openai-agents](openai-agents/researcher.py) | Python | OpenAI Agents SDK researcher grounded in current English Wikipedia using `wikivectors.openai_agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [go-tool-calling-agent](go-tool-calling-agent/main.go) | Go | The same OpenAI / Anthropic / Gemini tool-calling agent in Go using `github.com/wikivectors/wikivectors-go/tools` (Go 1.22+, zero extra dependencies beyond `wikivectors-go`). |
 | [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
@@ -55,6 +56,10 @@ python tool-calling-agent/agent.py "Who won the 2026 FIFA World Cup, and who did
 # CrewAI agent (pip install "wikivectors[crewai]>=0.18"):
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 python crewai-agent/crew.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+
+# OpenAI Agents SDK researcher (pip install "wikivectors[openai-agents]>=0.19"):
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+python openai-agents/researcher.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 
 python watch-pages/watch.py "Taylor Swift" "Elon Musk"
 ```
@@ -116,7 +121,7 @@ They use fake clients, so they need no key and no network.
 
 ## More
 
-- [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has LangChain, LlamaIndex, and CrewAI tools.
+- [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has LangChain, LlamaIndex, CrewAI, and OpenAI Agents SDK tools.
 - [JavaScript client](https://www.npmjs.com/package/wikivectors).
 - [Go client](https://pkg.go.dev/github.com/wikivectors/wikivectors-go) (`github.com/wikivectors/wikivectors-go`).
 - [MCP server](https://wikivectors.com/docs/mcp) for Claude, ChatGPT, Cursor and other agents.
