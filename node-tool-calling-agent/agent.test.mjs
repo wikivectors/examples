@@ -27,10 +27,16 @@ function makeFakeTools({ responses = {}, errors = {} } = {}) {
     anthropic() {
       return [{ name: "search_wikipedia", input_schema: { type: "object" } }];
     },
-    async callJson(name, args) {
+    gemini() {
+      return [{ functionDeclarations: [{ name: "search_wikipedia", parametersJsonSchema: { type: "object" } }] }];
+    },
+    async call(name, args) {
       calls.push([name, args]);
       if (errors[name]) throw errors[name];
-      return JSON.stringify(responses[name] ?? { results: [SRC] });
+      return responses[name] ?? { results: [SRC] };
+    },
+    async callJson(name, args) {
+      return JSON.stringify(await this.call(name, args));
     },
   };
 }
@@ -129,6 +135,57 @@ test("Anthropic tool loop runs tools and sends tool_result blocks", async () => 
   assert.match(out.text(), /Spain won/);
 });
 
+test("Gemini tool loop runs tools and sends functionResponse parts", async () => {
+  const tools = makeFakeTools();
+  const turns = [
+    {
+      candidates: [{
+        content: {
+          role: "model",
+          parts: [
+            { thought: true, text: "Need to check Wikipedia." },
+            { functionCall: { name: "search_wikipedia", args: { query: "2026 World Cup" } } },
+          ],
+        },
+      }],
+    },
+    {
+      candidates: [{
+        content: {
+          role: "model",
+          parts: [
+            { thought: true, text: "Formatting answer." },
+            { text: "Spain won (https://en.wikipedia.org/w/index.php?oldid=1390648811)." },
+          ],
+        },
+      }],
+    },
+  ];
+  const seen = [];
+  const fakeGemini = async (contents, toolDefs) => {
+    seen.push({ contents: structuredClone(contents), toolDefs });
+    return turns.shift();
+  };
+
+  const out = makeOut();
+  const err = makeOut();
+  const code = await run(["--provider", "gemini", "--quiet", "Who won?"], {
+    tools,
+    llm: fakeGemini,
+    out,
+    err,
+  });
+
+  assert.equal(code, 0);
+  assert.deepEqual(tools.calls, [["search_wikipedia", { query: "2026 World Cup" }]]);
+  assert.deepEqual(seen[0].toolDefs, tools.gemini());
+  const fnResp = seen[1].contents.at(-1).parts[0].functionResponse;
+  assert.equal(fnResp.name, "search_wikipedia");
+  assert.equal(fnResp.response.results[0].permalink, SRC.permalink);
+  assert.equal(err.text(), "");
+  assert.equal(out.text().trim(), "Spain won (https://en.wikipedia.org/w/index.php?oldid=1390648811).");
+});
+
 test("returns tool validation errors to the model so it can recover", async () => {
   const tools = makeFakeTools({
     errors: { bad_tool: new Error('WikiVectorsTools: unknown tool "bad_tool"') },
@@ -196,6 +253,8 @@ test("stops after --max-steps when a model loops forever", async () => {
 
 test("detects provider from env and validates CLI arguments", async () => {
   assert.equal(detectProvider({ ANTHROPIC_API_KEY: "sk-ant-test" }), "anthropic");
+  assert.equal(detectProvider({ GEMINI_API_KEY: "gm-test" }), "gemini");
+  assert.equal(detectProvider({ GOOGLE_API_KEY: "gk-test" }), "gemini");
   assert.equal(detectProvider({ LLM_BASE_URL: "http://localhost:11434/v1", ANTHROPIC_API_KEY: "x" }), "openai");
   assert.equal(detectProvider({}), "openai");
 

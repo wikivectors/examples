@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Tool-calling agent with current English Wikipedia for OpenAI (or Ollama/Groq/OpenRouter) and Anthropic using wikivectors/tools.",
+  "description": "Tool-calling agent with current English Wikipedia for OpenAI (or Ollama/Groq/OpenRouter), Anthropic, and Google Gemini using wikivectors/tools.",
   "scripts": {
     "test": "node --test"
   },
@@ -11,6 +11,6 @@
     "node": ">=18"
   },
   "dependencies": {
-    "wikivectors": "^0.12.0"
+    "wikivectors": "^0.13.0"
   }
 }

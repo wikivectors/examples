@@ -236,11 +236,17 @@ class FakeTools:
     def anthropic(self):
         return [{"name": "search_wikipedia", "input_schema": {"type": "object"}}]
 
-    def call_json(self, name, arguments):
+    def gemini(self):
+        return [{"functionDeclarations": [{"name": "search_wikipedia", "parametersJsonSchema": {"type": "object"}}]}]
+
+    def call(self, name, arguments):
         self.calls.append((name, arguments))
         if name in self.errors:
             raise self.errors[name]
-        return json.dumps(self.responses.get(name, {"results": [SRC]}))
+        return self.responses.get(name, {"results": [SRC]})
+
+    def call_json(self, name, arguments):
+        return json.dumps(self.call(name, arguments))
 
 
 class ToolCallingAgent(unittest.TestCase):
@@ -329,6 +335,53 @@ class ToolCallingAgent(unittest.TestCase):
         self.assertEqual(err.getvalue(), "")
         self.assertIn("Spain won", out.getvalue())
 
+    def test_gemini_tool_loop_runs_tools_and_sends_function_response(self):
+        tools = FakeTools({"search_wikipedia": {"results": [SRC]}})
+        turns = [
+            {
+                "candidates": [{
+                    "content": {
+                        "role": "model",
+                        "parts": [
+                            {"thought": True, "text": "Need to search Wikipedia."},
+                            {"functionCall": {"name": "search_wikipedia", "args": {"query": "2026 World Cup"}}},
+                        ],
+                    }
+                }]
+            },
+            {
+                "candidates": [{
+                    "content": {
+                        "role": "model",
+                        "parts": [
+                            {"thought": True, "text": "Summarizing."},
+                            {"text": "Spain won (https://en.wikipedia.org/w/index.php?oldid=1390648811)."},
+                        ],
+                    }
+                }]
+            },
+        ]
+        seen = []
+
+        def fake_gemini(contents, tool_defs):
+            seen.append((list(contents), tool_defs))
+            return turns.pop(0)
+
+        out, err = io.StringIO(), io.StringIO()
+        code = agent.main(
+            ["agent.py", "--provider", "gemini", "--quiet", "Who won the 2026 FIFA World Cup?"],
+            tools=tools, llm=fake_gemini, out=out, err=err,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(tools.calls, [("search_wikipedia", {"query": "2026 World Cup"})])
+        self.assertEqual(seen[0][1], tools.gemini())
+        # Second turn includes the original model parts and a user functionResponse part.
+        fn_resp = seen[1][0][-1]["parts"][0]["functionResponse"]
+        self.assertEqual(fn_resp["name"], "search_wikipedia")
+        self.assertEqual(fn_resp["response"]["results"][0]["permalink"], SRC["permalink"])
+        self.assertEqual(err.getvalue(), "")
+        self.assertEqual(out.getvalue().strip(), "Spain won (https://en.wikipedia.org/w/index.php?oldid=1390648811).")
+
     def test_tool_validation_error_returned_to_model(self):
         tools = FakeTools(errors={"bad_tool": ValueError("unknown tool 'bad_tool'")})
         turns = [
@@ -385,6 +438,10 @@ class ToolCallingAgent(unittest.TestCase):
     def test_provider_autodetect_and_usage(self):
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"}, clear=True):
             self.assertEqual(agent.detect_provider(), "anthropic")
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "gm-test"}, clear=True):
+            self.assertEqual(agent.detect_provider(), "gemini")
+        with mock.patch.dict(os.environ, {"GOOGLE_API_KEY": "gk-test"}, clear=True):
+            self.assertEqual(agent.detect_provider(), "gemini")
         with mock.patch.dict(os.environ, {"LLM_BASE_URL": "http://localhost:11434/v1", "ANTHROPIC_API_KEY": "x"}, clear=True):
             self.assertEqual(agent.detect_provider(), "openai")
         with mock.patch.dict(os.environ, {}, clear=True):

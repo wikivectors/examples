@@ -1,9 +1,9 @@
 """Tool-calling agent with current English Wikipedia via wikivectors.tools.
 
-Works with OpenAI (and OpenRouter, Groq, Ollama, LM Studio) or Anthropic, with no
-extra packages beyond `wikivectors>=0.16`.
+Works with OpenAI (and OpenRouter, Groq, Ollama, LM Studio), Anthropic, or Google
+Gemini, with no extra packages beyond `wikivectors>=0.17`.
 
-    pip install "wikivectors>=0.16"
+    pip install "wikivectors>=0.17"
     export WIKIVECTORS_KEY=wv_live_...    # free key: https://wikivectors.com/#get-key
 
     # Local model in Ollama (no LLM key needed):
@@ -17,6 +17,10 @@ extra packages beyond `wikivectors>=0.16`.
     # Anthropic:
     export ANTHROPIC_API_KEY=sk-ant-... LLM_MODEL=claude-sonnet-4-5
     python agent.py "Check if Ada Lovelace was born in 1815 and if Mount Everest is in Asia."
+
+    # Google Gemini:
+    export GEMINI_API_KEY=... LLM_MODEL=gemini-2.5-flash
+    python agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 """
 import json
 import os
@@ -34,17 +38,19 @@ SYSTEM = (
 )
 
 USAGE = (
-    'Usage: python agent.py [--provider openai|anthropic] [--only tool1,tool2] '
+    'Usage: python agent.py [--provider openai|anthropic|gemini] [--only tool1,tool2] '
     '[--max-steps 6] [--quiet] "your question"'
 )
 
 
 def detect_provider():
-    """Pick 'anthropic' when ANTHROPIC_API_KEY is set without an OpenAI/local base URL."""
+    """Pick 'anthropic' or 'gemini' from env keys when no OpenAI/local base URL is set."""
     if os.environ.get("LLM_BASE_URL") or os.environ.get("OPENAI_BASE_URL") or os.environ.get("OPENAI_API_KEY"):
         return "openai"
     if os.environ.get("ANTHROPIC_API_KEY"):
         return "anthropic"
+    if os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
+        return "gemini"
     return "openai"
 
 
@@ -104,10 +110,41 @@ def call_anthropic(messages, tool_defs):
     )
 
 
+def call_gemini(contents, tool_defs):
+    base_url = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com").rstrip("/")
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if not api_key:
+        raise SystemExit("Set GEMINI_API_KEY (or GOOGLE_API_KEY) for --provider gemini.")
+    model = os.environ.get("LLM_MODEL") or os.environ.get("GEMINI_MODEL")
+    if not model:
+        raise SystemExit("Set LLM_MODEL (or GEMINI_MODEL), e.g. gemini-2.5-flash.")
+    return _post_json(
+        f"{base_url}/v1beta/models/{model}:generateContent",
+        {
+            "systemInstruction": {"parts": [{"text": SYSTEM}]},
+            "contents": contents,
+            "tools": tool_defs,
+            "generationConfig": {"temperature": 0},
+        },
+        {
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+        },
+    )
+
+
 def _format_args(args):
     if isinstance(args, str):
         return args.strip()
     return json.dumps(args, ensure_ascii=False)
+
+
+def _run_tool_obj(tools, name, arguments):
+    """Run one WikiVectors tool and return a dict (so bad model args can self-correct)."""
+    try:
+        return tools.call(name, arguments), False
+    except ValueError as exc:
+        return {"error": str(exc)}, True
 
 
 def _run_tool(tools, name, arguments):
@@ -182,6 +219,41 @@ def run_anthropic(question, tools, llm=call_anthropic, max_steps=6, err=sys.stde
     return "", 1
 
 
+def run_gemini(question, tools, llm=call_gemini, max_steps=6, err=sys.stderr, quiet=False):
+    contents = [{"role": "user", "parts": [{"text": question}]}]
+    tool_defs = tools.gemini()
+    for step in range(max_steps + 1):
+        resp = llm(contents, tool_defs)
+        cand = (resp.get("candidates") or [{}])[0]
+        content = cand.get("content") or {}
+        parts = content.get("parts") or []
+        fn_calls = [p["functionCall"] for p in parts if isinstance(p, dict) and p.get("functionCall")]
+        if not fn_calls:
+            text = "\n".join(
+                p.get("text", "")
+                for p in parts
+                if isinstance(p, dict) and p.get("text") and not p.get("thought")
+            ).strip()
+            return text, 0
+        if step >= max_steps:
+            print(f"Stopped after max steps ({max_steps}) without a final answer.", file=err)
+            return "", 1
+        contents.append({"role": content.get("role") or "model", "parts": parts})
+        response_parts = []
+        for fc in fn_calls:
+            name = fc.get("name", "")
+            raw_args = fc.get("args") or {}
+            if not quiet:
+                print(f"[tool] {name}({_format_args(raw_args)})", file=err, flush=True)
+            result_obj, _ = _run_tool_obj(tools, name, raw_args)
+            fn_resp = {"name": name, "response": result_obj}
+            if fc.get("id"):
+                fn_resp["id"] = fc["id"]
+            response_parts.append({"functionResponse": fn_resp})
+        contents.append({"role": "user", "parts": response_parts})
+    return "", 1
+
+
 def parse_args(argv):
     provider = None
     only = None
@@ -232,7 +304,7 @@ def parse_args(argv):
             parts.append(a)
         i += 1
 
-    if provider is not None and provider not in ("openai", "anthropic"):
+    if provider is not None and provider not in ("openai", "anthropic", "gemini"):
         return {"error": USAGE}
     if max_steps < 1:
         return {"error": USAGE}
@@ -268,6 +340,11 @@ def main(argv, tools=None, llm=None, out=sys.stdout, err=sys.stderr):
     if provider == "anthropic":
         answer_text, code = run_anthropic(
             parsed["question"], tools, llm=llm or call_anthropic,
+            max_steps=parsed["max_steps"], err=err, quiet=parsed["quiet"],
+        )
+    elif provider == "gemini":
+        answer_text, code = run_gemini(
+            parsed["question"], tools, llm=llm or call_gemini,
             max_steps=parsed["max_steps"], err=err, quiet=parsed["quiet"],
         )
     else:

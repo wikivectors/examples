@@ -22,8 +22,8 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | Example | Language | What it does |
 |---|---|---|
 | [cited-answer](cited-answer/answer.py) | Python | Ask a question, get a short answer and its sources. When Wikipedia doesn't say, you get "No answer" with the reason. |
-| [tool-calling-agent](tool-calling-agent/agent.py) | Python | Tool-calling agent for OpenAI (or Ollama, Groq, OpenRouter) and Anthropic using `wikivectors.tools` (5 Wikipedia tools, zero extra packages). |
-| [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
+| [tool-calling-agent](tool-calling-agent/agent.py) | Python | Tool-calling agent for OpenAI (or Ollama, Groq, OpenRouter), Anthropic, and Google Gemini using `wikivectors.tools` (5 Wikipedia tools, zero extra packages). |
+| [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
 | [node-fact-check](node-fact-check/check.mjs) | Node.js | The same parallel batch fact-checker in plain JavaScript (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [ground-any-llm](ground-any-llm/chat.py) | Python | Give any chat model today's Wikipedia: OpenAI, OpenRouter, Groq, or a local model in Ollama or LM Studio. It searches first, then the model answers only from the paragraphs it found and cites them. |
@@ -46,7 +46,7 @@ python fact-check/check.py \
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=gemma3:12b
 python ground-any-llm/chat.py "Who is the current UK prime minister?"
 
-# tool-calling agent (OpenAI, Ollama, Groq, OpenRouter, or Anthropic):
+# tool-calling agent (OpenAI, Ollama, Groq, OpenRouter, Anthropic, or Gemini):
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 python tool-calling-agent/agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 

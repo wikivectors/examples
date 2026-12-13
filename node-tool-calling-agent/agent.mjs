@@ -2,8 +2,8 @@
 /**
  * Tool-calling agent with current English Wikipedia via wikivectors/tools.
  *
- * Works with OpenAI (and OpenRouter, Groq, Ollama, LM Studio) or Anthropic, with no
- * extra dependencies beyond `wikivectors` (Node 18+).
+ * Works with OpenAI (and OpenRouter, Groq, Ollama, LM Studio), Anthropic, or Google
+ * Gemini, with no extra dependencies beyond `wikivectors` (Node 18+).
  *
  *   npm install
  *   export WIKIVECTORS_KEY=wv_live_...    # free key: https://wikivectors.com/#get-key
@@ -19,6 +19,10 @@
  *   # Anthropic:
  *   export ANTHROPIC_API_KEY=sk-ant-... LLM_MODEL=claude-sonnet-4-5
  *   node agent.mjs "Check if Ada Lovelace was born in 1815 and if Mount Everest is in Asia."
+ *
+ *   # Google Gemini:
+ *   export GEMINI_API_KEY=... LLM_MODEL=gemini-2.5-flash
+ *   node agent.mjs "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +34,7 @@ const SYSTEM =
   + "If the tools do not have the answer, say so instead of guessing.";
 
 const USAGE =
-  'Usage: node agent.mjs [--provider openai|anthropic] [--only tool1,tool2] '
+  'Usage: node agent.mjs [--provider openai|anthropic|gemini] [--only tool1,tool2] '
   + '[--max-steps 6] [--quiet] "your question"';
 
 export function detectProvider(env = process.env) {
@@ -39,6 +43,9 @@ export function detectProvider(env = process.env) {
   }
   if (env.ANTHROPIC_API_KEY) {
     return "anthropic";
+  }
+  if (env.GEMINI_API_KEY || env.GOOGLE_API_KEY) {
+    return "gemini";
   }
   return "openai";
 }
@@ -95,8 +102,42 @@ async function callAnthropic(messages, toolDefs) {
   );
 }
 
+async function callGemini(contents, toolDefs) {
+  const baseUrl = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com").replace(/\/+$/, "");
+  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  if (!apiKey) {
+    throw new Error("Set GEMINI_API_KEY (or GOOGLE_API_KEY) for --provider gemini.");
+  }
+  const model = process.env.LLM_MODEL || process.env.GEMINI_MODEL;
+  if (!model) {
+    throw new Error("Set LLM_MODEL (or GEMINI_MODEL), e.g. gemini-2.5-flash.");
+  }
+  return postJson(
+    `${baseUrl}/v1beta/models/${model}:generateContent`,
+    {
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents,
+      tools: toolDefs,
+      generationConfig: { temperature: 0 },
+    },
+    {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+  );
+}
+
 function formatArgs(args) {
   return typeof args === "string" ? args.trim() : JSON.stringify(args ?? {});
+}
+
+async function runToolObj(tools, name, args) {
+  try {
+    return { result: await tools.call(name, args), isError: false };
+  } catch (err) {
+    if (err?.name === "WikiVectorsError") throw err;
+    return { result: { error: err?.message || String(err) }, isError: true };
+  }
 }
 
 async function runTool(tools, name, args) {
@@ -178,6 +219,45 @@ async function runAnthropic(question, tools, { llm = callAnthropic, maxSteps = 6
   return { text: "", code: 1 };
 }
 
+async function runGemini(question, tools, { llm = callGemini, maxSteps = 6, err = process.stderr, quiet = false } = {}) {
+  const contents = [{ role: "user", parts: [{ text: question }] }];
+  const toolDefs = tools.gemini();
+
+  for (let step = 0; step <= maxSteps; step++) {
+    const resp = await llm(contents, toolDefs);
+    const content = resp?.candidates?.[0]?.content || {};
+    const parts = content.parts || [];
+    const fnCalls = parts.filter((p) => p && typeof p === "object" && p.functionCall).map((p) => p.functionCall);
+    if (fnCalls.length === 0) {
+      const text = parts
+        .filter((p) => p && typeof p === "object" && p.text && !p.thought)
+        .map((p) => p.text)
+        .join("\n")
+        .trim();
+      return { text, code: 0 };
+    }
+    if (step >= maxSteps) {
+      err.write(`Stopped after max steps (${maxSteps}) without a final answer.\n`);
+      return { text: "", code: 1 };
+    }
+    contents.push({ role: content.role || "model", parts });
+    const responseParts = [];
+    for (const fc of fnCalls) {
+      const name = fc.name || "";
+      const rawArgs = fc.args || {};
+      if (!quiet) {
+        err.write(`[tool] ${name}(${formatArgs(rawArgs)})\n`);
+      }
+      const { result } = await runToolObj(tools, name, rawArgs);
+      const fnResp = { name, response: result };
+      if (fc.id) fnResp.id = fc.id;
+      responseParts.push({ functionResponse: fnResp });
+    }
+    contents.push({ role: "user", parts: responseParts });
+  }
+  return { text: "", code: 1 };
+}
+
 function parseArgs(argv) {
   let provider = null;
   let only = null;
@@ -217,7 +297,7 @@ function parseArgs(argv) {
     }
   }
 
-  if (provider !== null && provider !== "openai" && provider !== "anthropic") {
+  if (provider !== null && provider !== "openai" && provider !== "anthropic" && provider !== "gemini") {
     return { error: USAGE };
   }
   if (!Number.isInteger(maxSteps) || maxSteps < 1) {
@@ -252,7 +332,9 @@ export async function run(argv, { tools, llm, out = process.stdout, err = proces
 
   const result = provider === "anthropic"
     ? await runAnthropic(parsed.question, wvTools, { llm: llm || callAnthropic, maxSteps: parsed.maxSteps, err, quiet: parsed.quiet })
-    : await runOpenAI(parsed.question, wvTools, { llm: llm || callOpenAI, maxSteps: parsed.maxSteps, err, quiet: parsed.quiet });
+    : provider === "gemini"
+      ? await runGemini(parsed.question, wvTools, { llm: llm || callGemini, maxSteps: parsed.maxSteps, err, quiet: parsed.quiet })
+      : await runOpenAI(parsed.question, wvTools, { llm: llm || callOpenAI, maxSteps: parsed.maxSteps, err, quiet: parsed.quiet });
 
   if (result.text) {
     out.write(result.text + "\n");
