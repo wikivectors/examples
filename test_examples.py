@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "tool-calling-agent", "watch-pages"):
+for d in ("cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -30,6 +30,7 @@ import crew  # noqa: E402
 import pydantic_agent  # noqa: E402
 import researcher  # noqa: E402
 import smol_agent  # noqa: E402
+import strands_agent  # noqa: E402
 import watch  # noqa: E402
 
 SRC = {"ref": 1, "title": "2026 FIFA World Cup", "section": "Final", "url": "https://en.wikipedia.org/wiki/2026_FIFA_World_Cup",
@@ -838,6 +839,100 @@ class GoogleADKExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(adk_agent.main(["adk_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class StrandsAgentExample(unittest.TestCase):
+    def test_build_model_env_providers(self):
+        def fake_openai(**kw):
+            return ("openai", kw)
+
+        def fake_anthropic(**kw):
+            return ("anthropic", kw)
+
+        def fake_gemini(**kw):
+            return ("gemini", kw)
+
+        def fake_bedrock(**kw):
+            return ("bedrock", kw)
+
+        m = strands_agent.build_model(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            openai_cls=fake_openai,
+        )
+        self.assertEqual(
+            m,
+            ("openai", {"client_args": {"base_url": "http://localhost:11434/v1", "api_key": "ollama"}, "model_id": "qwen3-coder-32k:latest"}),
+        )
+
+        self.assertEqual(
+            strands_agent.build_model({"STRANDS_MODEL": "us.anthropic.claude-sonnet-4-20250514-v1:0"}, bedrock_cls=fake_bedrock),
+            ("bedrock", {"model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0"}),
+        )
+        self.assertEqual(
+            strands_agent.build_model({"AWS_REGION": "us-east-1"}, bedrock_cls=fake_bedrock),
+            ("bedrock", {}),
+        )
+        self.assertEqual(
+            strands_agent.build_model({"OPENAI_API_KEY": "sk-test"}, openai_cls=fake_openai),
+            ("openai", {"client_args": {"api_key": "sk-test"}, "model_id": "gpt-4o-mini"}),
+        )
+        self.assertEqual(
+            strands_agent.build_model({"ANTHROPIC_API_KEY": "sk-ant-test"}, anthropic_cls=fake_anthropic),
+            ("anthropic", {"client_args": {"api_key": "sk-ant-test"}, "model_id": "claude-sonnet-4-0", "max_tokens": 1024}),
+        )
+        self.assertEqual(
+            strands_agent.build_model({"GEMINI_API_KEY": "gm-test"}, gemini_cls=fake_gemini),
+            ("gemini", {"client_args": {"api_key": "gm-test"}, "model_id": "gemini-2.5-flash"}),
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            strands_agent.build_model({"LLM_BASE_URL": "http://localhost:11434/v1"}, openai_cls=fake_openai)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            strands_agent.build_model({})
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_wires_provider_model_and_prints_result(self):
+        seen = {}
+
+        def fake_provider(limit=3, only=None):
+            seen["provider"] = (limit, only)
+            return "fake-provider"
+
+        def fake_model():
+            return "fake-model"
+
+        class FakeAgent:
+            def __call__(self, q):
+                seen["question"] = q
+                return "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        def fake_agent(provider, model):
+            seen["agent"] = (provider, model)
+            return FakeAgent()
+
+        out = io.StringIO()
+        code = strands_agent.main(
+            ["strands_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_provider=fake_provider,
+            make_model=fake_model,
+            make_agent=fake_agent,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["provider"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent"], ("fake-provider", "fake-model"))
+        self.assertEqual(seen["question"], "Who won?")
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(strands_agent.main(["strands_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(strands_agent.main(["strands_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 
