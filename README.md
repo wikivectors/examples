@@ -26,6 +26,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [crewai-agent](crewai-agent/crew.py) | Python | CrewAI researcher agent grounded in current English Wikipedia using `wikivectors.crewai` (`BaseTool` subclasses, works with OpenAI, Ollama, Anthropic, or Gemini). |
 | [openai-agents](openai-agents/researcher.py) | Python | OpenAI Agents SDK researcher grounded in current English Wikipedia using `wikivectors.openai_agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
+| [node-openai-agents](node-openai-agents/researcher.mjs) | Node.js | OpenAI Agents SDK (`@openai/agents`) researcher grounded in current English Wikipedia using `wikivectors/openai-agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [go-tool-calling-agent](go-tool-calling-agent/main.go) | Go | The same OpenAI / Anthropic / Gemini tool-calling agent in Go using `github.com/wikivectors/wikivectors-go/tools` (Go 1.22+, zero extra dependencies beyond `wikivectors-go`). |
 | [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
 | [node-fact-check](node-fact-check/check.mjs) | Node.js | The same parallel batch fact-checker in plain JavaScript (Node 18+, zero extra dependencies beyond `wikivectors`). |
@@ -76,6 +77,10 @@ node check.mjs \
 cd ../node-tool-calling-agent && npm install
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
+
+cd ../node-openai-agents && npm install
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+node researcher.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
 ```
 
 Go (1.22+):
@@ -113,7 +118,7 @@ After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https:/
 
 ```bash
 python -m unittest discover -s . -p "test_*.py"
-node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs
+node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs
 (cd go-tool-calling-agent && go test ./...)
 ```
 

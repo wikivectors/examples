@@ -1,0 +1,17 @@
+{
+  "name": "wikivectors-node-openai-agents",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenAI Agents SDK (@openai/agents) researcher grounded in current English Wikipedia using wikivectors/openai-agents.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@openai/agents": "^0.23.0",
+    "wikivectors": "^0.14.0"
+  }
+}
