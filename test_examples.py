@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("cited-answer", "fact-check", "ground-any-llm", "tool-calling-agent", "watch-pages"):
+for d in ("cited-answer", "crewai-agent", "fact-check", "ground-any-llm", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -25,6 +25,7 @@ import agent  # noqa: E402
 import answer  # noqa: E402
 import chat  # noqa: E402
 import check  # noqa: E402
+import crew  # noqa: E402
 import watch  # noqa: E402
 
 SRC = {"ref": 1, "title": "2026 FIFA World Cup", "section": "Final", "url": "https://en.wikipedia.org/wiki/2026_FIFA_World_Cup",
@@ -458,6 +459,66 @@ class ToolCallingAgent(unittest.TestCase):
         out_bad = io.StringIO()
         self.assertEqual(agent.main(["agent.py", "--provider", "bogus", "hi"], tools=FakeTools(), out=out_bad, err=io.StringIO()), 2)
         self.assertIn("Usage:", out_bad.getvalue())
+
+
+class CrewAIAgent(unittest.TestCase):
+    def test_build_llm_env_providers(self):
+        seen = []
+
+        def fake_llm(**kw):
+            seen.append(kw)
+            return kw
+
+        cfg = crew.build_llm({"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"}, llm_cls=fake_llm)
+        self.assertEqual(cfg, {"model": "openai/qwen3-coder-32k:latest", "base_url": "http://localhost:11434/v1", "api_key": "ollama", "temperature": 0})
+
+        self.assertEqual(crew.build_llm({"OPENAI_API_KEY": "sk-test"}, llm_cls=fake_llm)["model"], "openai/gpt-4o-mini")
+        self.assertEqual(crew.build_llm({"ANTHROPIC_API_KEY": "sk-ant"}, llm_cls=fake_llm)["model"], "anthropic/claude-sonnet-4-5")
+        self.assertEqual(crew.build_llm({"GEMINI_API_KEY": "gm-key"}, llm_cls=fake_llm)["model"], "gemini/gemini-2.5-flash")
+
+        with self.assertRaises(SystemExit) as ctx:
+            crew.build_llm({"LLM_BASE_URL": "http://localhost:11434/v1"}, llm_cls=fake_llm)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            crew.build_llm({}, llm_cls=fake_llm)
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_wires_tools_llm_and_prints_result(self):
+        seen = {}
+
+        def fake_tools(limit=3, only=None):
+            seen["tools"] = (limit, only)
+            return ["t1", "t2"]
+
+        def fake_llm():
+            return "fake-llm"
+
+        class FakeCrew:
+            def kickoff(self):
+                return "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        def fake_crew(question, tools, llm, verbose=False):
+            seen["crew"] = (question, tools, llm, verbose)
+            return FakeCrew()
+
+        out = io.StringIO()
+        code = crew.main(
+            ["crew.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "--verbose", "Who", "won?"],
+            out=out, make_tools=fake_tools, make_llm=fake_llm, make_crew=fake_crew,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["tools"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["crew"], ("Who won?", ["t1", "t2"], "fake-llm", True))
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(crew.main(["crew.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(crew.main(["crew.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
 
 
 if __name__ == "__main__":
