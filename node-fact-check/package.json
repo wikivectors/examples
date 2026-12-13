@@ -1,0 +1,16 @@
+{
+  "name": "wikivectors-node-fact-check",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Batch fact-check claims against current English Wikipedia with WikiVectors.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "wikivectors": "^0.10.10"
+  }
+}

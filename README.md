@@ -16,15 +16,16 @@ We tested each one. Full method and data in the linked guides.
 
 ## What's in this repo
 
-Small Python apps that use current English Wikipedia through [WikiVectors](https://wikivectors.com).
+Small Python and Node.js apps that use current English Wikipedia through [WikiVectors](https://wikivectors.com).
 Each one is a single file. Every passage comes with its Wikipedia link and revision.
 
-| Example | What it does |
-|---|---|
-| [cited-answer](cited-answer/answer.py) | Ask a question, get a short answer and its sources. When Wikipedia doesn't say, you get "No answer" with the reason. |
-| [fact-check](fact-check/check.py) | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
-| [ground-any-llm](ground-any-llm/chat.py) | Give any chat model today's Wikipedia: OpenAI, OpenRouter, Groq, or a local model in Ollama or LM Studio. It searches first, then the model answers only from the paragraphs it found and cites them. |
-| [watch-pages](watch-pages/watch.py) | Watch pages for edits. It prints each edit with its diff link, and can also post it to a Slack or Discord webhook. |
+| Example | Language | What it does |
+|---|---|---|
+| [cited-answer](cited-answer/answer.py) | Python | Ask a question, get a short answer and its sources. When Wikipedia doesn't say, you get "No answer" with the reason. |
+| [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
+| [node-fact-check](node-fact-check/check.mjs) | Node.js | The same parallel batch fact-checker in plain JavaScript (Node 18+, zero extra dependencies beyond `wikivectors`). |
+| [ground-any-llm](ground-any-llm/chat.py) | Python | Give any chat model today's Wikipedia: OpenAI, OpenRouter, Groq, or a local model in Ollama or LM Studio. It searches first, then the model answers only from the paragraphs it found and cites them. |
+| [watch-pages](watch-pages/watch.py) | Python | Watch pages for edits. It prints each edit with its diff link, and can also post it to a Slack or Discord webhook. |
 
 ## Run them
 
@@ -44,6 +45,16 @@ export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=gemma3:12b
 python ground-any-llm/chat.py "Who is the current UK prime minister?"
 
 python watch-pages/watch.py "Taylor Swift" "Elon Musk"
+```
+
+Node.js (18+):
+
+```bash
+cd node-fact-check && npm install
+export WIKIVECTORS_KEY=wv_live_...
+node check.mjs \
+  "Spain won the 2026 FIFA World Cup." \
+  "Mount Everest is in Africa."
 ```
 
 On Windows PowerShell, set the key with `$env:WIKIVECTORS_KEY = "wv_live_..."`.
@@ -72,6 +83,7 @@ After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https:/
 
 ```bash
 python -m unittest discover -s . -p "test_*.py"
+node --test node-fact-check/check.test.mjs
 ```
 
 They use fake clients, so they need no key and no network.
