@@ -22,6 +22,8 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | Example | Language | What it does |
 |---|---|---|
 | [cited-answer](cited-answer/answer.py) | Python | Ask a question, get a short answer and its sources. When Wikipedia doesn't say, you get "No answer" with the reason. |
+| [tool-calling-agent](tool-calling-agent/agent.py) | Python | Tool-calling agent for OpenAI (or Ollama, Groq, OpenRouter) and Anthropic using `wikivectors.tools` (5 Wikipedia tools, zero extra packages). |
+| [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
 | [node-fact-check](node-fact-check/check.mjs) | Node.js | The same parallel batch fact-checker in plain JavaScript (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [ground-any-llm](ground-any-llm/chat.py) | Python | Give any chat model today's Wikipedia: OpenAI, OpenRouter, Groq, or a local model in Ollama or LM Studio. It searches first, then the model answers only from the paragraphs it found and cites them. |
@@ -44,6 +46,10 @@ python fact-check/check.py \
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=gemma3:12b
 python ground-any-llm/chat.py "Who is the current UK prime minister?"
 
+# tool-calling agent (OpenAI, Ollama, Groq, OpenRouter, or Anthropic):
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+python tool-calling-agent/agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+
 python watch-pages/watch.py "Taylor Swift" "Elon Musk"
 ```
 
@@ -55,6 +61,10 @@ export WIKIVECTORS_KEY=wv_live_...
 node check.mjs \
   "Spain won the 2026 FIFA World Cup." \
   "Mount Everest is in Africa."
+
+cd ../node-tool-calling-agent && npm install
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
 ```
 
 On Windows PowerShell, set the key with `$env:WIKIVECTORS_KEY = "wv_live_..."`.
@@ -83,7 +93,7 @@ After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https:/
 
 ```bash
 python -m unittest discover -s . -p "test_*.py"
-node --test node-fact-check/check.test.mjs
+node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs
 ```
 
 They use fake clients, so they need no key and no network.

@@ -12,14 +12,16 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("cited-answer", "fact-check", "ground-any-llm", "watch-pages"):
+for d in ("cited-answer", "fact-check", "ground-any-llm", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
     import wikivectors  # noqa: F401
 except ImportError:  # the examples import it; the tests never call it
     sys.modules["wikivectors"] = mock.MagicMock()
+    sys.modules["wikivectors.tools"] = mock.MagicMock()
 
+import agent  # noqa: E402
 import answer  # noqa: E402
 import chat  # noqa: E402
 import check  # noqa: E402
@@ -220,6 +222,185 @@ class FactCheck(unittest.TestCase):
         }])
         out2 = io.StringIO()
         self.assertEqual(check.main(["check.py", "My cat is named Biscuit."], wv, out2), 1)
+
+
+class FakeTools:
+    def __init__(self, responses=None, errors=None):
+        self.responses = dict(responses or {})
+        self.errors = dict(errors or {})
+        self.calls = []
+
+    def openai_chat(self):
+        return [{"type": "function", "function": {"name": "search_wikipedia", "parameters": {"type": "object"}}}]
+
+    def anthropic(self):
+        return [{"name": "search_wikipedia", "input_schema": {"type": "object"}}]
+
+    def call_json(self, name, arguments):
+        self.calls.append((name, arguments))
+        if name in self.errors:
+            raise self.errors[name]
+        return json.dumps(self.responses.get(name, {"results": [SRC]}))
+
+
+class ToolCallingAgent(unittest.TestCase):
+    def test_openai_tool_loop_runs_tools_and_returns_answer(self):
+        tools = FakeTools({"search_wikipedia": {"results": [SRC]}})
+        turns = [
+            {
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [{
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {"name": "search_wikipedia", "arguments": '{"query": "2026 FIFA World Cup"}'},
+                        }],
+                    }
+                }]
+            },
+            {
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1390648811).",
+                    }
+                }]
+            },
+        ]
+        seen = []
+
+        def fake_openai(messages, tool_defs):
+            seen.append((list(messages), tool_defs))
+            return turns.pop(0)
+
+        out, err = io.StringIO(), io.StringIO()
+        code = agent.main(
+            ["agent.py", "--provider", "openai", "Who won the 2026 FIFA World Cup?"],
+            tools=tools, llm=fake_openai, out=out, err=err,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(tools.calls, [("search_wikipedia", '{"query": "2026 FIFA World Cup"}')])
+        self.assertEqual(seen[0][1], tools.openai_chat())
+        # Second turn includes the tool result linked to call_1
+        tool_msgs = [m for m in seen[1][0] if m.get("role") == "tool"]
+        self.assertEqual(len(tool_msgs), 1)
+        self.assertEqual(tool_msgs[0]["tool_call_id"], "call_1")
+        self.assertIn("1390648811", tool_msgs[0]["content"])
+        self.assertIn("search_wikipedia", err.getvalue())
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+    def test_anthropic_tool_loop_runs_tools_and_returns_answer(self):
+        tools = FakeTools({"search_wikipedia": {"results": [SRC]}})
+        turns = [
+            {
+                "stop_reason": "tool_use",
+                "content": [
+                    {"type": "text", "text": "Let me check Wikipedia."},
+                    {"type": "tool_use", "id": "toolu_1", "name": "search_wikipedia", "input": {"query": "2026 World Cup"}},
+                ],
+            },
+            {
+                "stop_reason": "end_turn",
+                "content": [
+                    {"type": "text", "text": "Spain won (https://en.wikipedia.org/w/index.php?oldid=1390648811)."},
+                ],
+            },
+        ]
+        seen = []
+
+        def fake_anthropic(messages, tool_defs):
+            seen.append((list(messages), tool_defs))
+            return turns.pop(0)
+
+        out, err = io.StringIO(), io.StringIO()
+        code = agent.main(
+            ["agent.py", "--provider", "anthropic", "--quiet", "Who won the 2026 FIFA World Cup?"],
+            tools=tools, llm=fake_anthropic, out=out, err=err,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(tools.calls, [("search_wikipedia", {"query": "2026 World Cup"})])
+        self.assertEqual(seen[0][1], tools.anthropic())
+        tool_results = seen[1][0][-1]["content"]
+        self.assertEqual(tool_results[0]["type"], "tool_result")
+        self.assertEqual(tool_results[0]["tool_use_id"], "toolu_1")
+        self.assertIn("1390648811", tool_results[0]["content"])
+        self.assertEqual(err.getvalue(), "")
+        self.assertIn("Spain won", out.getvalue())
+
+    def test_tool_validation_error_returned_to_model(self):
+        tools = FakeTools(errors={"bad_tool": ValueError("unknown tool 'bad_tool'")})
+        turns = [
+            {
+                "stop_reason": "tool_use",
+                "content": [{"type": "tool_use", "id": "toolu_bad", "name": "bad_tool", "input": {}}],
+            },
+            {
+                "stop_reason": "end_turn",
+                "content": [{"type": "text", "text": "Recovered cleanly."}],
+            },
+        ]
+        seen = []
+
+        def fake_anthropic(messages, tool_defs):
+            seen.append(list(messages))
+            return turns.pop(0)
+
+        out, err = io.StringIO(), io.StringIO()
+        code = agent.main(["agent.py", "--provider", "anthropic", "Test?"], tools=tools, llm=fake_anthropic, out=out, err=err)
+        self.assertEqual(code, 0)
+        res = seen[1][-1]["content"][0]
+        self.assertTrue(res["is_error"])
+        self.assertIn("unknown tool", res["content"])
+        self.assertIn("Recovered cleanly.", out.getvalue())
+
+    def test_max_steps_stops_runaway_loop(self):
+        tools = FakeTools()
+
+        def always_tool(messages, tool_defs):
+            return {
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [{
+                            "id": "c1",
+                            "type": "function",
+                            "function": {"name": "search_wikipedia", "arguments": '{"query": "loop"}'},
+                        }],
+                    }
+                }]
+            }
+
+        out, err = io.StringIO(), io.StringIO()
+        code = agent.main(
+            ["agent.py", "--provider", "openai", "--max-steps", "2", "Loop forever?"],
+            tools=tools, llm=always_tool, out=out, err=err,
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(len(tools.calls), 2)
+        self.assertIn("max steps", err.getvalue().lower())
+
+    def test_provider_autodetect_and_usage(self):
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"}, clear=True):
+            self.assertEqual(agent.detect_provider(), "anthropic")
+        with mock.patch.dict(os.environ, {"LLM_BASE_URL": "http://localhost:11434/v1", "ANTHROPIC_API_KEY": "x"}, clear=True):
+            self.assertEqual(agent.detect_provider(), "openai")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(agent.detect_provider(), "openai")
+
+        out = io.StringIO()
+        self.assertEqual(agent.main(["agent.py"], tools=FakeTools(), out=out, err=io.StringIO()), 2)
+        self.assertIn("Usage:", out.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(agent.main(["agent.py", "--help"], tools=FakeTools(), out=out_help, err=io.StringIO()), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+        out_bad = io.StringIO()
+        self.assertEqual(agent.main(["agent.py", "--provider", "bogus", "hi"], tools=FakeTools(), out=out_bad, err=io.StringIO()), 2)
+        self.assertIn("Usage:", out_bad.getvalue())
 
 
 if __name__ == "__main__":
