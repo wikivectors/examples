@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
+for d in ("agno-agent", "cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -23,6 +23,7 @@ except ImportError:  # the examples import it; the tests never call it
 
 import adk_agent  # noqa: E402
 import agent  # noqa: E402
+import agno_agent  # noqa: E402
 import answer  # noqa: E402
 import chat  # noqa: E402
 import check  # noqa: E402
@@ -933,6 +934,95 @@ class StrandsAgentExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(strands_agent.main(["strands_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class AgnoAgentExample(unittest.TestCase):
+    def test_build_model_env_providers(self):
+        def fake_openai_like(**kw):
+            return ("openai_like", kw)
+
+        def fake_openai(**kw):
+            return ("openai", kw)
+
+        def fake_anthropic(**kw):
+            return ("anthropic", kw)
+
+        def fake_gemini(**kw):
+            return ("gemini", kw)
+
+        m = agno_agent.build_model(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            openai_like_cls=fake_openai_like,
+        )
+        self.assertEqual(
+            m,
+            ("openai_like", {"id": "qwen3-coder-32k:latest", "base_url": "http://localhost:11434/v1", "api_key": "ollama"}),
+        )
+
+        self.assertEqual(
+            agno_agent.build_model({"OPENAI_API_KEY": "sk-test"}, openai_cls=fake_openai),
+            ("openai", {"id": "gpt-4o-mini", "api_key": "sk-test"}),
+        )
+        self.assertEqual(
+            agno_agent.build_model({"ANTHROPIC_API_KEY": "sk-ant-test"}, anthropic_cls=fake_anthropic),
+            ("anthropic", {"id": "claude-sonnet-4-0", "api_key": "sk-ant-test"}),
+        )
+        self.assertEqual(
+            agno_agent.build_model({"GEMINI_API_KEY": "gm-test"}, gemini_cls=fake_gemini),
+            ("gemini", {"id": "gemini-2.5-flash", "api_key": "gm-test"}),
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            agno_agent.build_model({"LLM_BASE_URL": "http://localhost:11434/v1"}, openai_like_cls=fake_openai_like)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            agno_agent.build_model({})
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_wires_toolkit_model_and_prints_result(self):
+        seen = {}
+
+        def fake_toolkit(limit=3, only=None):
+            seen["toolkit"] = (limit, only)
+            return "fake-toolkit"
+
+        def fake_model():
+            return "fake-model"
+
+        class FakeResult:
+            content = "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        class FakeAgent:
+            def run(self, q):
+                seen["question"] = q
+                return FakeResult()
+
+        def fake_agent(toolkit, model):
+            seen["agent"] = (toolkit, model)
+            return FakeAgent()
+
+        out = io.StringIO()
+        code = agno_agent.main(
+            ["agno_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_toolkit=fake_toolkit,
+            make_model=fake_model,
+            make_agent=fake_agent,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["toolkit"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent"], ("fake-toolkit", "fake-model"))
+        self.assertEqual(seen["question"], "Who won?")
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(agno_agent.main(["agno_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(agno_agent.main(["agno_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 
