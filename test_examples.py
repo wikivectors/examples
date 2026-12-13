@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("cited-answer", "crewai-agent", "fact-check", "ground-any-llm", "openai-agents", "smolagents-agent", "tool-calling-agent", "watch-pages"):
+for d in ("cited-answer", "crewai-agent", "fact-check", "ground-any-llm", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -26,6 +26,7 @@ import answer  # noqa: E402
 import chat  # noqa: E402
 import check  # noqa: E402
 import crew  # noqa: E402
+import pydantic_agent  # noqa: E402
 import researcher  # noqa: E402
 import smol_agent  # noqa: E402
 import watch  # noqa: E402
@@ -667,6 +668,94 @@ class SmolagentsExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(smol_agent.main(["smol_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class PydanticAIExample(unittest.TestCase):
+    def test_build_model_env_providers(self):
+        def fake_provider(**kw):
+            return ("provider", kw)
+
+        def fake_chat_model(model_name, provider=None):
+            return ("chat", model_name, provider)
+
+        m = pydantic_agent.build_model(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            model_cls=fake_chat_model,
+            provider_cls=fake_provider,
+        )
+        self.assertEqual(
+            m,
+            ("chat", "qwen3-coder-32k:latest", ("provider", {"base_url": "http://localhost:11434/v1", "api_key": "ollama"})),
+        )
+
+        self.assertEqual(
+            pydantic_agent.build_model({"PYDANTIC_AI_MODEL": "anthropic:claude-sonnet-4-0"}),
+            "anthropic:claude-sonnet-4-0",
+        )
+        self.assertEqual(
+            pydantic_agent.build_model({"OPENAI_API_KEY": "sk-test"}),
+            "openai:gpt-4o-mini",
+        )
+        self.assertEqual(
+            pydantic_agent.build_model({"ANTHROPIC_API_KEY": "sk-ant-test"}),
+            "anthropic:claude-sonnet-4-0",
+        )
+        self.assertEqual(
+            pydantic_agent.build_model({"GEMINI_API_KEY": "gm-test"}),
+            "google-gla:gemini-2.5-flash",
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            pydantic_agent.build_model({"LLM_BASE_URL": "http://localhost:11434/v1"})
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            pydantic_agent.build_model({})
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_wires_toolset_model_and_prints_result(self):
+        seen = {}
+
+        def fake_toolset(limit=3, only=None):
+            seen["toolset"] = (limit, only)
+            return "fake-toolset"
+
+        def fake_model():
+            return "fake-model"
+
+        class FakeResult:
+            output = "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        class FakeAgent:
+            def run_sync(self, q):
+                seen["question"] = q
+                return FakeResult()
+
+        def fake_agent(toolset, model):
+            seen["agent"] = (toolset, model)
+            return FakeAgent()
+
+        out = io.StringIO()
+        code = pydantic_agent.main(
+            ["pydantic_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_toolset=fake_toolset,
+            make_model=fake_model,
+            make_agent=fake_agent,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["toolset"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent"], ("fake-toolset", "fake-model"))
+        self.assertEqual(seen["question"], "Who won?")
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(pydantic_agent.main(["pydantic_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(pydantic_agent.main(["pydantic_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 

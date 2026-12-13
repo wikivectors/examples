@@ -26,6 +26,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [crewai-agent](crewai-agent/crew.py) | Python | CrewAI researcher agent grounded in current English Wikipedia using `wikivectors.crewai` (`BaseTool` subclasses, works with OpenAI, Ollama, Anthropic, or Gemini). |
 | [openai-agents](openai-agents/researcher.py) | Python | OpenAI Agents SDK researcher grounded in current English Wikipedia using `wikivectors.openai_agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [smolagents-agent](smolagents-agent/smol_agent.py) | Python | Hugging Face smolagents (`ToolCallingAgent` / `CodeAgent`) grounded in current English Wikipedia using `wikivectors.smolagents` (`Tool` subclasses, works with OpenAI or Ollama / Groq / OpenRouter). |
+| [pydantic-ai-agent](pydantic-ai-agent/pydantic_agent.py) | Python | Pydantic AI researcher agent grounded in current English Wikipedia using `wikivectors.pydantic_ai` (`FunctionToolset`, works with OpenAI, Anthropic, Gemini, or Ollama / Groq / OpenRouter). |
 | [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [node-openai-agents](node-openai-agents/researcher.mjs) | Node.js | OpenAI Agents SDK (`@openai/agents`) researcher grounded in current English Wikipedia using `wikivectors/openai-agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [go-tool-calling-agent](go-tool-calling-agent/main.go) | Go | The same OpenAI / Anthropic / Gemini tool-calling agent in Go using `github.com/wikivectors/wikivectors-go/tools` (Go 1.22+, zero extra dependencies beyond `wikivectors-go`). |
@@ -66,6 +67,10 @@ python openai-agents/researcher.py "Who won the 2026 FIFA World Cup, and who did
 # Hugging Face smolagents (pip install "wikivectors[smolagents]>=0.20" openai):
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 python smolagents-agent/smol_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+
+# Pydantic AI agent (pip install "wikivectors[pydantic-ai]>=0.21" openai):
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+python pydantic-ai-agent/pydantic_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 
 python watch-pages/watch.py "Taylor Swift" "Elon Musk"
 ```
@@ -131,7 +136,7 @@ They use fake clients, so they need no key and no network.
 
 ## More
 
-- [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has LangChain, LlamaIndex, CrewAI, OpenAI Agents SDK, and smolagents tools.
+- [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has LangChain, LlamaIndex, CrewAI, OpenAI Agents SDK, smolagents, and Pydantic AI tools.
 - [JavaScript client](https://www.npmjs.com/package/wikivectors).
 - [Go client](https://pkg.go.dev/github.com/wikivectors/wikivectors-go) (`github.com/wikivectors/wikivectors-go`).
 - [MCP server](https://wikivectors.com/docs/mcp) for Claude, ChatGPT, Cursor and other agents.
