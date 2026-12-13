@@ -1,0 +1,19 @@
+{
+  "name": "wikivectors-node-llamaindex-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LlamaIndex.TS (@llamaindex/workflow) researcher and retriever grounded in current English Wikipedia using wikivectors/llamaindex.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@llamaindex/core": "^0.6.23",
+    "@llamaindex/openai": "^0.4.23",
+    "@llamaindex/workflow": "^1.1.25",
+    "wikivectors": "^0.16.0"
+  }
+}
