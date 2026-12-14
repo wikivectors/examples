@@ -47,6 +47,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [node-livekit-agent](node-livekit-agent/agent.mjs) | Node.js | LiveKit Agents (`@livekit/agents`) researcher grounded in current English Wikipedia using `wikivectors/livekit` (`wikivectorsTools` / `WikiVectorsToolset`, works with OpenAI, Gemini, or Ollama / LM Studio / Groq / OpenRouter). |
 | [node-claude-agent-sdk](node-claude-agent-sdk/agent.mjs) | Node.js | Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`) researcher and in-process MCP server grounded in current English Wikipedia using `wikivectors/claude-agent-sdk` (`wikivectorsMcpServer` + `wikivectorsAllowedTools`, or `--check` to test the MCP server directly). |
 | [node-tanstack-ai](node-tanstack-ai/agent.mjs) | Node.js | TanStack AI (`@tanstack/ai`) researcher grounded in current English Wikipedia using `wikivectors/tanstack-ai` (`wikivectorsTools`, zero Zod dep, works with OpenAI, Gemini, or Ollama / LM Studio / Groq / OpenRouter). |
+| [node-voltagent-agent](node-voltagent-agent/agent.mjs) | Node.js | VoltAgent (`@voltagent/core`) researcher and RAG retriever grounded in current English Wikipedia using `wikivectors/voltagent` (`WikiVectorsRetriever` + `wikivectorsToolkit`, works with OpenAI, Gemini, Anthropic, or Ollama / LM Studio / Groq / OpenRouter, or `--retrieve` with no LLM). |
 | [go-tool-calling-agent](go-tool-calling-agent/main.go) | Go | The same OpenAI / Anthropic / Gemini tool-calling agent in Go using `github.com/wikivectors/wikivectors-go/tools` (Go 1.22+, zero extra dependencies beyond `wikivectors-go`). |
 | [go-langchaingo-agent](go-langchaingo-agent/main.go) | Go | LangChainGo (`github.com/tmc/langchaingo`) Wikipedia researcher agent using `github.com/wikivectors/wikivectors-go/langchaingo` (`OpenAIFunctionsAgent` or `--agent react` `OneShotAgent`, works with OpenAI or Ollama / Groq / OpenRouter). |
 | [go-google-adk-agent](go-google-adk-agent/main.go) | Go | Google ADK for Go (`google.golang.org/adk/v2`) `llmagent` + `runner` researcher using `github.com/wikivectors/wikivectors-go/adk` (`NewToolset` / `NewTools`, works with Gemini natively or OpenAI / Ollama / Groq / OpenRouter via `openaimodel`). |
@@ -197,6 +198,13 @@ node agent.mjs --check "Who won the 2026 FIFA World Cup?"
 cd ../node-tanstack-ai && npm install
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
+
+cd ../node-voltagent-agent && npm install
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
+# Or retriever only (no LLM needed) or always-on RAG (--rag):
+node agent.mjs --retrieve --limit 3 "who won the 2026 FIFA World Cup"
+node agent.mjs --rag "Who won the 2026 FIFA World Cup?"
 ```
 
 Go (1.22+, `go-genkit-agent` needs Go 1.25+, `go-langchaingo-agent` and `go-google-adk-agent` need Go 1.26):
@@ -263,7 +271,7 @@ After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https:/
 
 ```bash
 python -m unittest discover -s . -p "test_*.py"
-node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs node-google-adk-agent/agent.test.mjs node-genkit-agent/agent.test.mjs node-livekit-agent/agent.test.mjs node-claude-agent-sdk/agent.test.mjs node-tanstack-ai/agent.test.mjs
+node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs node-google-adk-agent/agent.test.mjs node-genkit-agent/agent.test.mjs node-livekit-agent/agent.test.mjs node-claude-agent-sdk/agent.test.mjs node-tanstack-ai/agent.test.mjs node-voltagent-agent/agent.test.mjs
 (cd go-tool-calling-agent && go test ./...)
 (cd go-langchaingo-agent && go test ./...)
 (cd go-google-adk-agent && go test ./...)

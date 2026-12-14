@@ -1,0 +1,20 @@
+{
+  "name": "wikivectors-node-voltagent-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "VoltAgent researcher and RAG retriever grounded in current English Wikipedia using wikivectors/voltagent.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "^2.0.13",
+    "@voltagent/core": "^2.11.1",
+    "ai": "^6.0.0",
+    "wikivectors": "^0.23.0",
+    "zod": "^3.25.0"
+  }
+}
