@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("agno-agent", "autogen-agent", "cited-answer", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "livekit-agent", "microsoft-agent-framework", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
+for d in ("agno-agent", "autogen-agent", "cited-answer", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "livekit-agent", "microsoft-agent-framework", "openai-agents", "pipecat-agent", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -33,6 +33,7 @@ import crew  # noqa: E402
 import dspy_agent  # noqa: E402
 import haystack_agent  # noqa: E402
 import livekit_agent  # noqa: E402
+import pipecat_agent  # noqa: E402
 import pydantic_agent  # noqa: E402
 import researcher  # noqa: E402
 import smol_agent  # noqa: E402
@@ -1556,6 +1557,103 @@ class LiveKitAgentExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(livekit_agent.main(["livekit_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class PipecatAgentExample(unittest.TestCase):
+    def test_build_llm_env_providers(self):
+        def fake_openai(**kw):
+            return ("openai", kw)
+
+        def fake_anthropic(**kw):
+            return ("anthropic", kw)
+
+        def fake_google(**kw):
+            return ("google", kw)
+
+        self.assertEqual(
+            pipecat_agent.build_llm(
+                {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+                openai_cls=fake_openai,
+            ),
+            (
+                "openai",
+                {
+                    "model": "qwen3-coder-32k:latest",
+                    "base_url": "http://localhost:11434/v1",
+                    "api_key": "ollama",
+                },
+            ),
+        )
+        self.assertEqual(
+            pipecat_agent.build_llm({"OPENAI_API_KEY": "sk-test"}, openai_cls=fake_openai),
+            ("openai", {"model": "gpt-4o-mini", "api_key": "sk-test"}),
+        )
+        self.assertEqual(
+            pipecat_agent.build_llm({"ANTHROPIC_API_KEY": "ak-test"}, anthropic_cls=fake_anthropic),
+            ("anthropic", {"model": "claude-sonnet-4-0", "api_key": "ak-test"}),
+        )
+        self.assertEqual(
+            pipecat_agent.build_llm({"GEMINI_API_KEY": "gm-test"}, google_cls=fake_google),
+            ("google", {"model": "gemini-2.5-flash", "api_key": "gm-test"}),
+        )
+        with self.assertRaises(SystemExit) as ctx:
+            pipecat_agent.build_llm({"LLM_BASE_URL": "http://localhost:11434/v1"}, openai_cls=fake_openai)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+        with self.assertRaises(SystemExit) as ctx2:
+            pipecat_agent.build_llm({}, openai_cls=fake_openai)
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_auto_and_register_modes(self):
+        seen = {}
+
+        def fake_tools(limit=3, only=None):
+            seen["tools"] = (limit, only)
+            return ["fake-schema"]
+
+        def fake_register(llm_obj, limit=3, only=None):
+            seen["register"] = (llm_obj, limit, only)
+            return "fake-tools-schema"
+
+        def fake_llm():
+            return "fake-llm"
+
+        async def fake_runner(llm_obj, tools, question):
+            seen["run"] = (llm_obj, tools, question)
+            return "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        out = io.StringIO()
+        code = pipecat_agent.main(
+            ["pipecat_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_tools=fake_tools,
+            make_llm=fake_llm,
+            runner=fake_runner,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["tools"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["run"], ("fake-llm", ["fake-schema"], "Who won?"))
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_reg = io.StringIO()
+        code_reg = pipecat_agent.main(
+            ["pipecat_agent.py", "--register", "--limit", "2", "Who", "won?"],
+            out=out_reg,
+            register_tools=fake_register,
+            make_llm=fake_llm,
+            runner=fake_runner,
+        )
+        self.assertEqual(code_reg, 0)
+        self.assertEqual(seen["register"], ("fake-llm", 2, None))
+        self.assertEqual(seen["run"], ("fake-llm", "fake-tools-schema", "Who won?"))
+        self.assertIn("Spain won the 2026 FIFA World Cup", out_reg.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(pipecat_agent.main(["pipecat_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(pipecat_agent.main(["pipecat_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 
