@@ -1,0 +1,19 @@
+{
+  "name": "wikivectors-node-strands-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AWS Strands Agents (@strands-agents/sdk) researcher grounded in current English Wikipedia using wikivectors/strands.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@strands-agents/sdk": "^1.28.0",
+    "openai": "^6.45.0",
+    "wikivectors": "^0.17.0",
+    "zod": "^4.5.4"
+  }
+}
