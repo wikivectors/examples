@@ -42,6 +42,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [node-strands-agent](node-strands-agent/agent.mjs) | Node.js | AWS Strands Agents (`@strands-agents/sdk`) researcher grounded in current English Wikipedia using `wikivectors/strands` (5 `FunctionTool` objects, works with Amazon Bedrock, OpenAI, Anthropic, or Ollama / Groq / OpenRouter). |
 | [node-google-adk-agent](node-google-adk-agent/agent.mjs) | Node.js | Google ADK (`@google/adk`) `LlmAgent` + `InMemoryRunner` researcher grounded in current English Wikipedia using `wikivectors/google-adk` (`WikiVectorsToolset`, works with Gemini natively or Ollama / OpenAI / Groq / OpenRouter). |
 | [node-genkit-agent](node-genkit-agent/agent.mjs) | Node.js | Firebase Genkit (`genkit`) researcher and retriever grounded in current English Wikipedia using `wikivectors/genkit` (`wikivectorsPlugin` + `wikivectorsTools`, works with Ollama / Gemini / OpenAI / Groq / OpenRouter, or `--retrieve` with no LLM). |
+| [node-livekit-agent](node-livekit-agent/agent.mjs) | Node.js | LiveKit Agents (`@livekit/agents`) researcher grounded in current English Wikipedia using `wikivectors/livekit` (`wikivectorsTools` / `WikiVectorsToolset`, works with OpenAI, Gemini, or Ollama / LM Studio / Groq / OpenRouter). |
 | [go-tool-calling-agent](go-tool-calling-agent/main.go) | Go | The same OpenAI / Anthropic / Gemini tool-calling agent in Go using `github.com/wikivectors/wikivectors-go/tools` (Go 1.22+, zero extra dependencies beyond `wikivectors-go`). |
 | [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
 | [node-fact-check](node-fact-check/check.mjs) | Node.js | The same parallel batch fact-checker in plain JavaScript (Node 18+, zero extra dependencies beyond `wikivectors`). |
@@ -164,6 +165,12 @@ export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
 # Or retriever only (no LLM needed):
 node agent.mjs --retrieve --limit 3 "who won the 2026 FIFA World Cup"
+
+cd ../node-livekit-agent && npm install
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
+# Or pass --toolset to use WikiVectorsToolset:
+node agent.mjs --toolset "Who won the 2026 FIFA World Cup?"
 ```
 
 Go (1.22+):
@@ -201,7 +208,7 @@ After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https:/
 
 ```bash
 python -m unittest discover -s . -p "test_*.py"
-node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs node-google-adk-agent/agent.test.mjs node-genkit-agent/agent.test.mjs
+node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs node-google-adk-agent/agent.test.mjs node-genkit-agent/agent.test.mjs node-livekit-agent/agent.test.mjs
 (cd go-tool-calling-agent && go test ./...)
 ```
 
@@ -209,7 +216,7 @@ They use fake clients, so they need no key and no network.
 
 ## More
 
-- [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has LangChain, LlamaIndex, CrewAI, OpenAI Agents SDK, smolagents, Pydantic AI, Google ADK, AWS Strands Agents, Agno, Microsoft Agent Framework, AutoGen, Haystack, and DSPy tools.
+- [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has LangChain, LlamaIndex, CrewAI, OpenAI Agents SDK, smolagents, Pydantic AI, Google ADK, AWS Strands Agents, Agno, Microsoft Agent Framework, AutoGen, Haystack, DSPy, and LiveKit Agents tools.
 - [JavaScript client](https://www.npmjs.com/package/wikivectors).
 - [Go client](https://pkg.go.dev/github.com/wikivectors/wikivectors-go) (`github.com/wikivectors/wikivectors-go`).
 - [MCP server](https://wikivectors.com/docs/mcp) for Claude, ChatGPT, Cursor and other agents.
