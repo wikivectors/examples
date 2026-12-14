@@ -46,6 +46,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [node-genkit-agent](node-genkit-agent/agent.mjs) | Node.js | Firebase Genkit (`genkit`) researcher and retriever grounded in current English Wikipedia using `wikivectors/genkit` (`wikivectorsPlugin` + `wikivectorsTools`, works with Ollama / Gemini / OpenAI / Groq / OpenRouter, or `--retrieve` with no LLM). |
 | [node-livekit-agent](node-livekit-agent/agent.mjs) | Node.js | LiveKit Agents (`@livekit/agents`) researcher grounded in current English Wikipedia using `wikivectors/livekit` (`wikivectorsTools` / `WikiVectorsToolset`, works with OpenAI, Gemini, or Ollama / LM Studio / Groq / OpenRouter). |
 | [node-claude-agent-sdk](node-claude-agent-sdk/agent.mjs) | Node.js | Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`) researcher and in-process MCP server grounded in current English Wikipedia using `wikivectors/claude-agent-sdk` (`wikivectorsMcpServer` + `wikivectorsAllowedTools`, or `--check` to test the MCP server directly). |
+| [node-tanstack-ai](node-tanstack-ai/agent.mjs) | Node.js | TanStack AI (`@tanstack/ai`) researcher grounded in current English Wikipedia using `wikivectors/tanstack-ai` (`wikivectorsTools`, zero Zod dep, works with OpenAI, Gemini, or Ollama / LM Studio / Groq / OpenRouter). |
 | [go-tool-calling-agent](go-tool-calling-agent/main.go) | Go | The same OpenAI / Anthropic / Gemini tool-calling agent in Go using `github.com/wikivectors/wikivectors-go/tools` (Go 1.22+, zero extra dependencies beyond `wikivectors-go`). |
 | [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
 | [node-fact-check](node-fact-check/check.mjs) | Node.js | The same parallel batch fact-checker in plain JavaScript (Node 18+, zero extra dependencies beyond `wikivectors`). |
@@ -188,6 +189,10 @@ cd ../node-claude-agent-sdk && npm install
 node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
 # Or test the in-process SDK MCP server directly (no Claude key needed):
 node agent.mjs --check "Who won the 2026 FIFA World Cup?"
+
+cd ../node-tanstack-ai && npm install
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
 ```
 
 Go (1.22+):
@@ -225,7 +230,7 @@ After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https:/
 
 ```bash
 python -m unittest discover -s . -p "test_*.py"
-node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs node-google-adk-agent/agent.test.mjs node-genkit-agent/agent.test.mjs node-livekit-agent/agent.test.mjs node-claude-agent-sdk/agent.test.mjs
+node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs node-google-adk-agent/agent.test.mjs node-genkit-agent/agent.test.mjs node-livekit-agent/agent.test.mjs node-claude-agent-sdk/agent.test.mjs node-tanstack-ai/agent.test.mjs
 (cd go-tool-calling-agent && go test ./...)
 ```
 

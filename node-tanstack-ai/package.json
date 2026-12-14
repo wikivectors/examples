@@ -1,0 +1,17 @@
+{
+  "name": "wikivectors-node-tanstack-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TanStack AI (@tanstack/ai) researcher grounded in current English Wikipedia using wikivectors/tanstack-ai.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@tanstack/ai": "^1.13.1",
+    "wikivectors": "^0.22.0"
+  }
+}
