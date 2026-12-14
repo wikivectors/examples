@@ -39,6 +39,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [node-mastra-agent](node-mastra-agent/agent.mjs) | Node.js | Mastra (`@mastra/core`) researcher grounded in current English Wikipedia using `wikivectors/mastra` (5 Mastra tools, zero Zod dependency, works with OpenAI, Anthropic, Gemini, or Ollama / Groq / OpenRouter). |
 | [node-llamaindex-agent](node-llamaindex-agent/agent.mjs) | Node.js | LlamaIndex.TS (`@llamaindex/workflow`) researcher and `WikiVectorsRetriever` grounded in current English Wikipedia using `wikivectors/llamaindex` (5 `FunctionTool` objects + retriever, works with OpenAI or Ollama / Groq / OpenRouter, or `--retrieve` with no LLM). |
 | [node-strands-agent](node-strands-agent/agent.mjs) | Node.js | AWS Strands Agents (`@strands-agents/sdk`) researcher grounded in current English Wikipedia using `wikivectors/strands` (5 `FunctionTool` objects, works with Amazon Bedrock, OpenAI, Anthropic, or Ollama / Groq / OpenRouter). |
+| [node-google-adk-agent](node-google-adk-agent/agent.mjs) | Node.js | Google ADK (`@google/adk`) `LlmAgent` + `InMemoryRunner` researcher grounded in current English Wikipedia using `wikivectors/google-adk` (`WikiVectorsToolset`, works with Gemini natively or Ollama / OpenAI / Groq / OpenRouter). |
 | [go-tool-calling-agent](go-tool-calling-agent/main.go) | Go | The same OpenAI / Anthropic / Gemini tool-calling agent in Go using `github.com/wikivectors/wikivectors-go/tools` (Go 1.22+, zero extra dependencies beyond `wikivectors-go`). |
 | [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
 | [node-fact-check](node-fact-check/check.mjs) | Node.js | The same parallel batch fact-checker in plain JavaScript (Node 18+, zero extra dependencies beyond `wikivectors`). |
@@ -147,6 +148,10 @@ node agent.mjs --retrieve --limit 3 "who won the 2026 FIFA World Cup"
 cd ../node-strands-agent && npm install
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
+
+cd ../node-google-adk-agent && npm install
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
 ```
 
 Go (1.22+):
@@ -184,7 +189,7 @@ After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https:/
 
 ```bash
 python -m unittest discover -s . -p "test_*.py"
-node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs
+node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs node-google-adk-agent/agent.test.mjs
 (cd go-tool-calling-agent && go test ./...)
 ```
 

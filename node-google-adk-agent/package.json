@@ -1,0 +1,17 @@
+{
+  "name": "wikivectors-node-google-adk-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Google ADK (@google/adk) researcher agent grounded in current English Wikipedia using wikivectors/google-adk.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@google/adk": "^2.6.0",
+    "wikivectors": "^0.18.0"
+  }
+}
