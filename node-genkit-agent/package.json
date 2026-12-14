@@ -1,0 +1,17 @@
+{
+  "name": "wikivectors-node-genkit-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Firebase Genkit researcher and retriever grounded in current English Wikipedia using wikivectors/genkit.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "genkit": "^1.45.0",
+    "wikivectors": "^0.19.0"
+  }
+}
