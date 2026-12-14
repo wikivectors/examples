@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("agno-agent", "autogen-agent", "cited-answer", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "microsoft-agent-framework", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
+for d in ("agno-agent", "autogen-agent", "cited-answer", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "livekit-agent", "microsoft-agent-framework", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -32,6 +32,7 @@ import check  # noqa: E402
 import crew  # noqa: E402
 import dspy_agent  # noqa: E402
 import haystack_agent  # noqa: E402
+import livekit_agent  # noqa: E402
 import pydantic_agent  # noqa: E402
 import researcher  # noqa: E402
 import smol_agent  # noqa: E402
@@ -1451,6 +1452,110 @@ class DspyAgentExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(dspy_agent.main(["dspy_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class LiveKitAgentExample(unittest.TestCase):
+    def test_build_llm_env_providers(self):
+        def fake_openai(**kw):
+            return ("openai", kw)
+
+        def fake_anthropic(**kw):
+            return ("anthropic", kw)
+
+        def fake_google(**kw):
+            return ("google", kw)
+
+        self.assertEqual(
+            livekit_agent.build_llm(
+                {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+                openai_cls=fake_openai,
+            ),
+            (
+                "openai",
+                {
+                    "model": "qwen3-coder-32k:latest",
+                    "base_url": "http://localhost:11434/v1",
+                    "api_key": "ollama",
+                },
+            ),
+        )
+        self.assertEqual(
+            livekit_agent.build_llm({"OPENAI_API_KEY": "sk-test"}, openai_cls=fake_openai),
+            ("openai", {"model": "gpt-4o-mini", "api_key": "sk-test"}),
+        )
+        self.assertEqual(
+            livekit_agent.build_llm({"ANTHROPIC_API_KEY": "ak-test"}, anthropic_cls=fake_anthropic),
+            ("anthropic", {"model": "claude-sonnet-4-0", "api_key": "ak-test"}),
+        )
+        self.assertEqual(
+            livekit_agent.build_llm({"GEMINI_API_KEY": "gm-test"}, google_cls=fake_google),
+            ("google", {"model": "gemini-2.5-flash", "api_key": "gm-test"}),
+        )
+        with self.assertRaises(SystemExit) as ctx:
+            livekit_agent.build_llm({"LLM_BASE_URL": "http://localhost:11434/v1"}, openai_cls=fake_openai)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+        with self.assertRaises(SystemExit) as ctx2:
+            livekit_agent.build_llm({}, openai_cls=fake_openai)
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_tools_and_toolset_modes(self):
+        seen = {}
+
+        def fake_tools(limit=3, only=None):
+            seen["tools"] = (limit, only)
+            return ["fake-tool"]
+
+        def fake_toolset(limit=3, only=None):
+            seen["toolset"] = (limit, only)
+            return "fake-toolset"
+
+        def fake_llm():
+            return "fake-llm"
+
+        def fake_agent(tools):
+            seen["agent_tools"] = tools
+            return "fake-agent"
+
+        async def fake_runner(agent_obj, llm_obj, question):
+            seen["run"] = (agent_obj, llm_obj, question)
+            return "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        out = io.StringIO()
+        code = livekit_agent.main(
+            ["livekit_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_tools=fake_tools,
+            make_llm=fake_llm,
+            make_agent=fake_agent,
+            runner=fake_runner,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["tools"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent_tools"], ["fake-tool"])
+        self.assertEqual(seen["run"], ("fake-agent", "fake-llm", "Who won?"))
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_ts = io.StringIO()
+        code_ts = livekit_agent.main(
+            ["livekit_agent.py", "--toolset", "--limit", "2", "Who", "won?"],
+            out=out_ts,
+            make_toolset=fake_toolset,
+            make_llm=fake_llm,
+            make_agent=fake_agent,
+            runner=fake_runner,
+        )
+        self.assertEqual(code_ts, 0)
+        self.assertEqual(seen["toolset"], (2, None))
+        self.assertEqual(seen["agent_tools"], ["fake-toolset"])
+        self.assertIn("Spain won the 2026 FIFA World Cup", out_ts.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(livekit_agent.main(["livekit_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(livekit_agent.main(["livekit_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 

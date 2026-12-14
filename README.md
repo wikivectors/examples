@@ -34,6 +34,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [autogen-agent](autogen-agent/autogen_agent.py) | Python | AutoGen (`AssistantAgent` + `FunctionTool`) researcher grounded in current English Wikipedia using `wikivectors.autogen` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [haystack-agent](haystack-agent/haystack_agent.py) | Python | Haystack (`Agent` + `Tool` + `WikiVectorsRetriever` `Pipeline` component) researcher grounded in current English Wikipedia using `wikivectors.haystack` (works with OpenAI, Gemini, or Ollama / LM Studio, or `--retrieve` with no LLM). |
 | [dspy-agent](dspy-agent/dspy_agent.py) | Python | DSPy (`dspy.ReAct` + `dspy.Tool` + `WikiVectorsRM` retriever) researcher grounded in current English Wikipedia using `wikivectors.dspy` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio, or `--retrieve` with no LLM). |
+| [livekit-agent](livekit-agent/livekit_agent.py) | Python | LiveKit Agents (`Agent` + `AgentSession` + `FunctionTool` / `WikiVectorsToolset`) researcher grounded in current English Wikipedia using `wikivectors.livekit` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [node-openai-agents](node-openai-agents/researcher.mjs) | Node.js | OpenAI Agents SDK (`@openai/agents`) researcher grounded in current English Wikipedia using `wikivectors/openai-agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [node-mastra-agent](node-mastra-agent/agent.mjs) | Node.js | Mastra (`@mastra/core`) researcher grounded in current English Wikipedia using `wikivectors/mastra` (5 Mastra tools, zero Zod dependency, works with OpenAI, Anthropic, Gemini, or Ollama / Groq / OpenRouter). |
@@ -115,6 +116,10 @@ export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 python dspy-agent/dspy_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 # Or retriever-only WikiVectorsRM (no LLM needed):
 python dspy-agent/dspy_agent.py --retrieve "Who won the 2026 FIFA World Cup?"
+
+# LiveKit Agents (pip install "wikivectors[livekit]>=0.29" livekit-plugins-openai):
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+python livekit-agent/livekit_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 
 python watch-pages/watch.py "Taylor Swift" "Elon Musk"
 ```
