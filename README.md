@@ -33,6 +33,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [microsoft-agent-framework](microsoft-agent-framework/af_agent.py) | Python | Microsoft Agent Framework (`Agent` + `FunctionTool`) researcher grounded in current English Wikipedia using `wikivectors.agent_framework` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [autogen-agent](autogen-agent/autogen_agent.py) | Python | AutoGen (`AssistantAgent` + `FunctionTool`) researcher grounded in current English Wikipedia using `wikivectors.autogen` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [haystack-agent](haystack-agent/haystack_agent.py) | Python | Haystack (`Agent` + `Tool` + `WikiVectorsRetriever` `Pipeline` component) researcher grounded in current English Wikipedia using `wikivectors.haystack` (works with OpenAI, Gemini, or Ollama / LM Studio, or `--retrieve` with no LLM). |
+| [dspy-agent](dspy-agent/dspy_agent.py) | Python | DSPy (`dspy.ReAct` + `dspy.Tool` + `WikiVectorsRM` retriever) researcher grounded in current English Wikipedia using `wikivectors.dspy` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio, or `--retrieve` with no LLM). |
 | [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [node-openai-agents](node-openai-agents/researcher.mjs) | Node.js | OpenAI Agents SDK (`@openai/agents`) researcher grounded in current English Wikipedia using `wikivectors/openai-agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [node-mastra-agent](node-mastra-agent/agent.mjs) | Node.js | Mastra (`@mastra/core`) researcher grounded in current English Wikipedia using `wikivectors/mastra` (5 Mastra tools, zero Zod dependency, works with OpenAI, Anthropic, Gemini, or Ollama / Groq / OpenRouter). |
@@ -105,6 +106,12 @@ export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 python haystack-agent/haystack_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 # Or retriever-only Pipeline (no LLM needed):
 python haystack-agent/haystack_agent.py --retrieve "Who won the 2026 FIFA World Cup?"
+
+# DSPy (pip install "wikivectors[dspy]>=0.28"):
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+python dspy-agent/dspy_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+# Or retriever-only WikiVectorsRM (no LLM needed):
+python dspy-agent/dspy_agent.py --retrieve "Who won the 2026 FIFA World Cup?"
 
 python watch-pages/watch.py "Taylor Swift" "Elon Musk"
 ```
@@ -180,7 +187,7 @@ They use fake clients, so they need no key and no network.
 
 ## More
 
-- [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has LangChain, LlamaIndex, CrewAI, OpenAI Agents SDK, smolagents, Pydantic AI, Google ADK, AWS Strands Agents, Agno, Microsoft Agent Framework, and AutoGen tools.
+- [API docs](https://wikivectors.com/docs) and the [Python client](https://pypi.org/project/wikivectors/), which also has LangChain, LlamaIndex, CrewAI, OpenAI Agents SDK, smolagents, Pydantic AI, Google ADK, AWS Strands Agents, Agno, Microsoft Agent Framework, AutoGen, Haystack, and DSPy tools.
 - [JavaScript client](https://www.npmjs.com/package/wikivectors).
 - [Go client](https://pkg.go.dev/github.com/wikivectors/wikivectors-go) (`github.com/wikivectors/wikivectors-go`).
 - [MCP server](https://wikivectors.com/docs/mcp) for Claude, ChatGPT, Cursor and other agents.

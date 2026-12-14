@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("agno-agent", "autogen-agent", "cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "microsoft-agent-framework", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
+for d in ("agno-agent", "autogen-agent", "cited-answer", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "microsoft-agent-framework", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -30,6 +30,7 @@ import autogen_agent  # noqa: E402
 import chat  # noqa: E402
 import check  # noqa: E402
 import crew  # noqa: E402
+import dspy_agent  # noqa: E402
 import haystack_agent  # noqa: E402
 import pydantic_agent  # noqa: E402
 import researcher  # noqa: E402
@@ -1351,6 +1352,105 @@ class HaystackAgentExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(haystack_agent.main(["haystack_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class DspyAgentExample(unittest.TestCase):
+    def test_build_lm_env_providers(self):
+        def fake_lm(model, **kw):
+            return (model, kw)
+
+        self.assertEqual(
+            dspy_agent.build_lm(
+                {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+                lm_cls=fake_lm,
+            ),
+            (
+                "openai/qwen3-coder-32k:latest",
+                {"api_base": "http://localhost:11434/v1", "api_key": "ollama"},
+            ),
+        )
+        self.assertEqual(
+            dspy_agent.build_lm({"OPENAI_API_KEY": "sk-test"}, lm_cls=fake_lm),
+            ("openai/gpt-4o-mini", {"api_key": "sk-test"}),
+        )
+        self.assertEqual(
+            dspy_agent.build_lm({"ANTHROPIC_API_KEY": "ak-test"}, lm_cls=fake_lm),
+            ("anthropic/claude-sonnet-4-5", {"api_key": "ak-test"}),
+        )
+        self.assertEqual(
+            dspy_agent.build_lm({"GEMINI_API_KEY": "gm-test"}, lm_cls=fake_lm),
+            ("gemini/gemini-2.5-flash", {"api_key": "gm-test"}),
+        )
+        with self.assertRaises(SystemExit) as ctx:
+            dspy_agent.build_lm({"LLM_BASE_URL": "http://localhost:11434/v1"}, lm_cls=fake_lm)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+        with self.assertRaises(SystemExit) as ctx2:
+            dspy_agent.build_lm({}, lm_cls=fake_lm)
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_agent_and_retrieve_modes(self):
+        seen = {}
+
+        def fake_tools(limit=3, only=None):
+            seen["tools"] = (limit, only)
+            return ["fake-tool"]
+
+        def fake_lm():
+            return "fake-lm"
+
+        def fake_react(tools):
+            seen["react"] = tools
+            return "fake-react"
+
+        def fake_runner(react_obj, lm, question):
+            seen["run"] = (react_obj, lm, question)
+            return "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        out = io.StringIO()
+        code = dspy_agent.main(
+            ["dspy_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_tools=fake_tools,
+            make_lm=fake_lm,
+            make_react=fake_react,
+            runner=fake_runner,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["tools"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["react"], ["fake-tool"])
+        self.assertEqual(seen["run"], ("fake-react", "fake-lm", "Who won?"))
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        def fake_retrieve(question, limit=3):
+            seen["retrieve"] = (question, limit)
+            return [
+                {
+                    "title": "2026 FIFA World Cup",
+                    "section": "Final",
+                    "permalink": SRC["permalink"],
+                    "text": "Spain won the final.",
+                }
+            ]
+
+        out_ret = io.StringIO()
+        code_ret = dspy_agent.main(
+            ["dspy_agent.py", "--retrieve", "--limit", "2", "Who", "won?"],
+            out=out_ret,
+            retriever_runner=fake_retrieve,
+        )
+        self.assertEqual(code_ret, 0)
+        self.assertEqual(seen["retrieve"], ("Who won?", 2))
+        self.assertIn("2026 FIFA World Cup", out_ret.getvalue())
+        self.assertIn(SRC["permalink"], out_ret.getvalue())
+        self.assertIn("CC BY-SA 4.0", out_ret.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(dspy_agent.main(["dspy_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(dspy_agent.main(["dspy_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 
