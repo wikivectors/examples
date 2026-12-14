@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("agno-agent", "autogen-agent", "cited-answer", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "livekit-agent", "microsoft-agent-framework", "openai-agents", "pipecat-agent", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
+for d in ("agno-agent", "autogen-agent", "cited-answer", "claude-agent-sdk", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "livekit-agent", "microsoft-agent-framework", "openai-agents", "pipecat-agent", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -29,6 +29,7 @@ import answer  # noqa: E402
 import autogen_agent  # noqa: E402
 import chat  # noqa: E402
 import check  # noqa: E402
+import claude_agent  # noqa: E402
 import crew  # noqa: E402
 import dspy_agent  # noqa: E402
 import haystack_agent  # noqa: E402
@@ -1654,6 +1655,117 @@ class PipecatAgentExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(pipecat_agent.main(["pipecat_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class ClaudeAgentSdkExample(unittest.TestCase):
+    def test_build_options_and_extract_reply(self):
+        def fake_options(**kw):
+            return kw
+
+        opts = claude_agent.build_options(
+            {"type": "sdk", "name": "wikivectors", "instance": "srv"},
+            ["mcp__wikivectors__search_wikipedia"],
+            env={"CLAUDE_MODEL": "claude-sonnet-4-5"},
+            options_cls=fake_options,
+        )
+        self.assertEqual(opts["tools"], [])
+        self.assertTrue(opts["strict_mcp_config"])
+        self.assertEqual(opts["model"], "claude-sonnet-4-5")
+        self.assertIn("wikivectors", opts["mcp_servers"])
+        self.assertEqual(opts["allowed_tools"], ["mcp__wikivectors__search_wikipedia"])
+
+        opts_override = claude_agent.build_options(
+            {"type": "sdk", "name": "wiki", "instance": "srv"},
+            ["mcp__wiki__search_wikipedia"],
+            server_name="wiki",
+            model="claude-opus-4-1",
+            env={},
+            options_cls=fake_options,
+        )
+        self.assertEqual(opts_override["model"], "claude-opus-4-1")
+        self.assertIn("wiki", opts_override["mcp_servers"])
+
+        from types import SimpleNamespace
+
+        msgs = [
+            SimpleNamespace(content=[SimpleNamespace(text="Spain won the 2026 FIFA World Cup.")]),
+            SimpleNamespace(result="fallback"),
+        ]
+        self.assertEqual(claude_agent.extract_reply(msgs), "Spain won the 2026 FIFA World Cup.")
+        self.assertEqual(
+            claude_agent.extract_reply([SimpleNamespace(result="Result fallback text")]),
+            "Result fallback text",
+        )
+
+    def test_main_agent_and_check_modes(self):
+        seen = {}
+
+        def fake_server(limit=3, only=None, name="wikivectors"):
+            seen["server"] = (limit, only, name)
+            return {"type": "sdk", "name": name, "instance": "srv"}
+
+        def fake_allowed(server_name="wikivectors", only=None):
+            seen["allowed"] = (server_name, only)
+            return [f"mcp__{server_name}__search_wikipedia"]
+
+        def fake_options(server, allowed, server_name="wikivectors", model=None):
+            seen["options"] = (server, allowed, server_name, model)
+            return "fake-options"
+
+        async def fake_runner(options, question):
+            seen["run"] = (options, question)
+            return "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        async def fake_check(server, question):
+            seen["check"] = (server, question)
+            return "MCP tools (5): search_wikipedia"
+
+        out = io.StringIO()
+        code = claude_agent.main(
+            [
+                "claude_agent.py",
+                "--limit",
+                "4",
+                "--only",
+                "search_wikipedia,answer_wikipedia_question",
+                "--model",
+                "claude-sonnet-4-5",
+                "--server-name",
+                "wiki",
+                "Who",
+                "won?",
+            ],
+            out=out,
+            make_server=fake_server,
+            make_allowed=fake_allowed,
+            make_options=fake_options,
+            runner=fake_runner,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["server"], (4, ["search_wikipedia", "answer_wikipedia_question"], "wiki"))
+        self.assertEqual(seen["allowed"], ("wiki", ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["options"][2:], ("wiki", "claude-sonnet-4-5"))
+        self.assertEqual(seen["run"], ("fake-options", "Who won?"))
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_check = io.StringIO()
+        code_check = claude_agent.main(
+            ["claude_agent.py", "--check", "--limit", "2", "Who", "won?"],
+            out=out_check,
+            make_server=fake_server,
+            check_runner=fake_check,
+        )
+        self.assertEqual(code_check, 0)
+        self.assertEqual(seen["check"][1], "Who won?")
+        self.assertIn("MCP tools (5)", out_check.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(claude_agent.main(["claude_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(claude_agent.main(["claude_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 
