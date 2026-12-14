@@ -50,6 +50,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [go-tool-calling-agent](go-tool-calling-agent/main.go) | Go | The same OpenAI / Anthropic / Gemini tool-calling agent in Go using `github.com/wikivectors/wikivectors-go/tools` (Go 1.22+, zero extra dependencies beyond `wikivectors-go`). |
 | [go-langchaingo-agent](go-langchaingo-agent/main.go) | Go | LangChainGo (`github.com/tmc/langchaingo`) Wikipedia researcher agent using `github.com/wikivectors/wikivectors-go/langchaingo` (`OpenAIFunctionsAgent` or `--agent react` `OneShotAgent`, works with OpenAI or Ollama / Groq / OpenRouter). |
 | [go-google-adk-agent](go-google-adk-agent/main.go) | Go | Google ADK for Go (`google.golang.org/adk/v2`) `llmagent` + `runner` researcher using `github.com/wikivectors/wikivectors-go/adk` (`NewToolset` / `NewTools`, works with Gemini natively or OpenAI / Ollama / Groq / OpenRouter via `openaimodel`). |
+| [go-eino-agent](go-eino-agent/main.go) | Go | CloudWeGo Eino (`github.com/cloudwego/eino`) ReAct researcher and Graph RAG retriever using `github.com/wikivectors/wikivectors-go/eino` (`NewTools` + `NewRetriever`, works with OpenAI / Ollama / Groq / OpenRouter, or `--retrieve` with no LLM). |
 | [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
 | [node-fact-check](node-fact-check/check.mjs) | Node.js | The same parallel batch fact-checker in plain JavaScript (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [ground-any-llm](ground-any-llm/chat.py) | Python | Give any chat model today's Wikipedia: OpenAI, OpenRouter, Groq, or a local model in Ollama or LM Studio. It searches first, then the model answers only from the paragraphs it found and cites them. |
@@ -219,6 +220,13 @@ go run . "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 # Or Gemini natively:
 # export GEMINI_API_KEY=...
 # go run . "Who won the 2026 FIFA World Cup?"
+
+cd ../go-eino-agent
+export WIKIVECTORS_KEY=wv_live_...
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+go run . "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+# Or retriever-only Eino Graph (no LLM needed):
+go run . --retrieve --limit 3 "Who won the 2026 FIFA World Cup?"
 ```
 
 On Windows PowerShell, set the key with `$env:WIKIVECTORS_KEY = "wv_live_..."`.
@@ -251,6 +259,7 @@ node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mj
 (cd go-tool-calling-agent && go test ./...)
 (cd go-langchaingo-agent && go test ./...)
 (cd go-google-adk-agent && go test ./...)
+(cd go-eino-agent && go test ./...)
 ```
 
 They use fake clients, so they need no key and no network.
