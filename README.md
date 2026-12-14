@@ -32,6 +32,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [agno-agent](agno-agent/agno_agent.py) | Python | Agno (`Agent` + sync/async `WikiVectorsTools` toolkit) researcher grounded in current English Wikipedia using `wikivectors.agno` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [microsoft-agent-framework](microsoft-agent-framework/af_agent.py) | Python | Microsoft Agent Framework (`Agent` + `FunctionTool`) researcher grounded in current English Wikipedia using `wikivectors.agent_framework` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [autogen-agent](autogen-agent/autogen_agent.py) | Python | AutoGen (`AssistantAgent` + `FunctionTool`) researcher grounded in current English Wikipedia using `wikivectors.autogen` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
+| [haystack-agent](haystack-agent/haystack_agent.py) | Python | Haystack (`Agent` + `Tool` + `WikiVectorsRetriever` `Pipeline` component) researcher grounded in current English Wikipedia using `wikivectors.haystack` (works with OpenAI, Gemini, or Ollama / LM Studio, or `--retrieve` with no LLM). |
 | [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [node-openai-agents](node-openai-agents/researcher.mjs) | Node.js | OpenAI Agents SDK (`@openai/agents`) researcher grounded in current English Wikipedia using `wikivectors/openai-agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [node-mastra-agent](node-mastra-agent/agent.mjs) | Node.js | Mastra (`@mastra/core`) researcher grounded in current English Wikipedia using `wikivectors/mastra` (5 Mastra tools, zero Zod dependency, works with OpenAI, Anthropic, Gemini, or Ollama / Groq / OpenRouter). |
@@ -98,6 +99,12 @@ python microsoft-agent-framework/af_agent.py "Who won the 2026 FIFA World Cup, a
 # AutoGen (pip install "wikivectors[autogen]>=0.26" autogen-agentchat "autogen-ext[openai]"):
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 python autogen-agent/autogen_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+
+# Haystack (pip install "wikivectors[haystack]>=0.27"):
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+python haystack-agent/haystack_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+# Or retriever-only Pipeline (no LLM needed):
+python haystack-agent/haystack_agent.py --retrieve "Who won the 2026 FIFA World Cup?"
 
 python watch-pages/watch.py "Taylor Swift" "Elon Musk"
 ```

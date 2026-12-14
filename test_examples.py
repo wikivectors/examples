@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("agno-agent", "autogen-agent", "cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "microsoft-agent-framework", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
+for d in ("agno-agent", "autogen-agent", "cited-answer", "crewai-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "microsoft-agent-framework", "openai-agents", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -30,6 +30,7 @@ import autogen_agent  # noqa: E402
 import chat  # noqa: E402
 import check  # noqa: E402
 import crew  # noqa: E402
+import haystack_agent  # noqa: E402
 import pydantic_agent  # noqa: E402
 import researcher  # noqa: E402
 import smol_agent  # noqa: E402
@@ -1224,6 +1225,132 @@ class AutoGenExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(autogen_agent.main(["autogen_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class HaystackAgentExample(unittest.TestCase):
+    def test_build_generator_env_providers(self):
+        class FakeSecret:
+            @classmethod
+            def from_token(cls, tok):
+                return ("secret", tok)
+
+        def fake_openai(**kw):
+            return ("openai", kw)
+
+        g = haystack_agent.build_generator(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            openai_cls=fake_openai,
+            secret_cls=FakeSecret,
+        )
+        self.assertEqual(
+            g,
+            (
+                "openai",
+                {
+                    "model": "qwen3-coder-32k:latest",
+                    "api_base_url": "http://localhost:11434/v1",
+                    "api_key": ("secret", "ollama"),
+                },
+            ),
+        )
+
+        self.assertEqual(
+            haystack_agent.build_generator(
+                {"OPENAI_API_KEY": "sk-test"},
+                openai_cls=fake_openai,
+                secret_cls=FakeSecret,
+            ),
+            ("openai", {"model": "gpt-4o-mini", "api_key": ("secret", "sk-test")}),
+        )
+
+        self.assertEqual(
+            haystack_agent.build_generator(
+                {"GEMINI_API_KEY": "gm-test"},
+                openai_cls=fake_openai,
+                secret_cls=FakeSecret,
+            ),
+            (
+                "openai",
+                {
+                    "model": "gemini-2.5-flash",
+                    "api_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+                    "api_key": ("secret", "gm-test"),
+                },
+            ),
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            haystack_agent.build_generator(
+                {"LLM_BASE_URL": "http://localhost:11434/v1"},
+                openai_cls=fake_openai,
+                secret_cls=FakeSecret,
+            )
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            haystack_agent.build_generator({}, openai_cls=fake_openai, secret_cls=FakeSecret)
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_agent_and_retrieve_modes(self):
+        seen = {}
+
+        def fake_tools(limit=3, only=None):
+            seen["tools"] = (limit, only)
+            return ["fake-tool"]
+
+        def fake_gen():
+            return "fake-gen"
+
+        def fake_agent(tools, gen):
+            seen["agent"] = (tools, gen)
+            return "fake-agent"
+
+        def fake_runner(agent_obj, question):
+            seen["run"] = (agent_obj, question)
+            return "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        out = io.StringIO()
+        code = haystack_agent.main(
+            ["haystack_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_tools=fake_tools,
+            make_generator=fake_gen,
+            make_agent=fake_agent,
+            runner=fake_runner,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["tools"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent"], (["fake-tool"], "fake-gen"))
+        self.assertEqual(seen["run"], ("fake-agent", "Who won?"))
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        class FakeDoc:
+            content = "Spain won the final."
+            meta = {"title": "2026 FIFA World Cup", "section": "Final", "permalink": SRC["permalink"]}
+
+        def fake_retrieve(question, limit=3):
+            seen["retrieve"] = (question, limit)
+            return [FakeDoc()]
+
+        out_ret = io.StringIO()
+        code_ret = haystack_agent.main(
+            ["haystack_agent.py", "--retrieve", "--limit", "2", "Who", "won?"],
+            out=out_ret,
+            retriever_runner=fake_retrieve,
+        )
+        self.assertEqual(code_ret, 0)
+        self.assertEqual(seen["retrieve"], ("Who won?", 2))
+        self.assertIn("2026 FIFA World Cup", out_ret.getvalue())
+        self.assertIn(SRC["permalink"], out_ret.getvalue())
+        self.assertIn("CC BY-SA 4.0", out_ret.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(haystack_agent.main(["haystack_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(haystack_agent.main(["haystack_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 
