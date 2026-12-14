@@ -48,6 +48,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [node-claude-agent-sdk](node-claude-agent-sdk/agent.mjs) | Node.js | Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`) researcher and in-process MCP server grounded in current English Wikipedia using `wikivectors/claude-agent-sdk` (`wikivectorsMcpServer` + `wikivectorsAllowedTools`, or `--check` to test the MCP server directly). |
 | [node-tanstack-ai](node-tanstack-ai/agent.mjs) | Node.js | TanStack AI (`@tanstack/ai`) researcher grounded in current English Wikipedia using `wikivectors/tanstack-ai` (`wikivectorsTools`, zero Zod dep, works with OpenAI, Gemini, or Ollama / LM Studio / Groq / OpenRouter). |
 | [go-tool-calling-agent](go-tool-calling-agent/main.go) | Go | The same OpenAI / Anthropic / Gemini tool-calling agent in Go using `github.com/wikivectors/wikivectors-go/tools` (Go 1.22+, zero extra dependencies beyond `wikivectors-go`). |
+| [go-langchaingo-agent](go-langchaingo-agent/main.go) | Go | LangChainGo (`github.com/tmc/langchaingo`) Wikipedia researcher agent using `github.com/wikivectors/wikivectors-go/langchaingo` (`OpenAIFunctionsAgent` or `--agent react` `OneShotAgent`, works with OpenAI or Ollama / Groq / OpenRouter). |
 | [fact-check](fact-check/check.py) | Python | Check up to 10 claims at once in one parallel `checks` call (or a whole file in chunks of 10). Prints `TRUE`, `FALSE` or `NO ANSWER` with exact Wikipedia revision permalinks. |
 | [node-fact-check](node-fact-check/check.mjs) | Node.js | The same parallel batch fact-checker in plain JavaScript (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [ground-any-llm](ground-any-llm/chat.py) | Python | Give any chat model today's Wikipedia: OpenAI, OpenRouter, Groq, or a local model in Ollama or LM Studio. It searches first, then the model answers only from the paragraphs it found and cites them. |
@@ -195,13 +196,20 @@ export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
 ```
 
-Go (1.22+):
+Go (1.22+, `go-langchaingo-agent` needs Go 1.26 for `langchaingo`):
 
 ```bash
 cd go-tool-calling-agent
 export WIKIVECTORS_KEY=wv_live_...
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 go run . "Who won the 2026 FIFA World Cup, and what was the score in the final?"
+
+cd ../go-langchaingo-agent
+export WIKIVECTORS_KEY=wv_live_...
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+go run . "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+# Or ReAct mode:
+go run . --agent react "When was Ada Lovelace born?"
 ```
 
 On Windows PowerShell, set the key with `$env:WIKIVECTORS_KEY = "wv_live_..."`.
@@ -232,6 +240,7 @@ After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https:/
 python -m unittest discover -s . -p "test_*.py"
 node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs node-google-adk-agent/agent.test.mjs node-genkit-agent/agent.test.mjs node-livekit-agent/agent.test.mjs node-claude-agent-sdk/agent.test.mjs node-tanstack-ai/agent.test.mjs
 (cd go-tool-calling-agent && go test ./...)
+(cd go-langchaingo-agent && go test ./...)
 ```
 
 They use fake clients, so they need no key and no network.
