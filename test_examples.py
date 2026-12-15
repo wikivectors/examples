@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("agno-agent", "autogen-agent", "cited-answer", "claude-agent-sdk", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "livekit-agent", "microsoft-agent-framework", "openai-agents", "pipecat-agent", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
+for d in ("agno-agent", "autogen-agent", "camel-agent", "cited-answer", "claude-agent-sdk", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "livekit-agent", "microsoft-agent-framework", "openai-agents", "pipecat-agent", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -27,6 +27,7 @@ import agent  # noqa: E402
 import agno_agent  # noqa: E402
 import answer  # noqa: E402
 import autogen_agent  # noqa: E402
+import camel_agent  # noqa: E402
 import chat  # noqa: E402
 import check  # noqa: E402
 import claude_agent  # noqa: E402
@@ -1766,6 +1767,104 @@ class ClaudeAgentSdkExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(claude_agent.main(["claude_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class CamelAgentExample(unittest.TestCase):
+    def test_build_model_env_providers(self):
+        created = []
+
+        def fake_create(**kw):
+            created.append(kw)
+            return ("model", kw)
+
+        m = camel_agent.build_model(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            model_factory=fake_create,
+        )
+        self.assertEqual(
+            m,
+            (
+                "model",
+                {
+                    "model_platform": "openai-compatible-model",
+                    "model_type": "qwen3-coder-32k:latest",
+                    "url": "http://localhost:11434/v1",
+                    "api_key": "ollama",
+                },
+            ),
+        )
+
+        self.assertEqual(
+            camel_agent.build_model({"OPENAI_API_KEY": "sk-test"}, model_factory=fake_create),
+            ("model", {"model_platform": "openai", "model_type": "gpt-4o-mini", "api_key": "sk-test"}),
+        )
+        self.assertEqual(
+            camel_agent.build_model({"ANTHROPIC_API_KEY": "sk-ant-test"}, model_factory=fake_create),
+            ("model", {"model_platform": "anthropic", "model_type": "claude-sonnet-4-0", "api_key": "sk-ant-test"}),
+        )
+        self.assertEqual(
+            camel_agent.build_model({"GEMINI_API_KEY": "gm-test"}, model_factory=fake_create),
+            ("model", {"model_platform": "gemini", "model_type": "gemini-2.5-flash", "api_key": "gm-test"}),
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            camel_agent.build_model({"LLM_BASE_URL": "http://localhost:11434/v1"}, model_factory=fake_create)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            camel_agent.build_model({}, model_factory=fake_create)
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_wires_toolkit_model_and_prints_result(self):
+        seen = {}
+
+        class FakeToolkit:
+            def get_tools(self):
+                return ["t1", "t2"]
+
+        def fake_toolkit(limit=3, only=None):
+            seen["toolkit"] = (limit, only)
+            return FakeToolkit()
+
+        def fake_model():
+            return "fake-model"
+
+        class FakeMsg:
+            content = "Spain won the 2026 FIFA World Cup (https://en.wikipedia.org/w/index.php?oldid=1)."
+
+        class FakeResponse:
+            msgs = [FakeMsg()]
+
+        class FakeAgent:
+            def step(self, q):
+                seen["question"] = q
+                return FakeResponse()
+
+        def fake_agent(tools, model):
+            seen["agent"] = (tools, model)
+            return FakeAgent()
+
+        out = io.StringIO()
+        code = camel_agent.main(
+            ["camel_agent.py", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"],
+            out=out,
+            make_toolkit=fake_toolkit,
+            make_model=fake_model,
+            make_agent=fake_agent,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["toolkit"], (4, ["search_wikipedia", "answer_wikipedia_question"]))
+        self.assertEqual(seen["agent"], (["t1", "t2"], "fake-model"))
+        self.assertEqual(seen["question"], "Who won?")
+        self.assertIn("Spain won the 2026 FIFA World Cup", out.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(camel_agent.main(["camel_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(camel_agent.main(["camel_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 

@@ -1,1 +1,1 @@
-wikivectors>=0.31
+wikivectors>=0.32

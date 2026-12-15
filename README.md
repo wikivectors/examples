@@ -37,6 +37,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [livekit-agent](livekit-agent/livekit_agent.py) | Python | LiveKit Agents (`Agent` + `AgentSession` + `FunctionTool` / `WikiVectorsToolset`) researcher grounded in current English Wikipedia using `wikivectors.livekit` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [pipecat-agent](pipecat-agent/pipecat_agent.py) | Python | Pipecat (`Pipeline` + `LLMContext` + `FunctionSchema` / `ToolsSchema`) voice/multimodal researcher grounded in current English Wikipedia using `wikivectors.pipecat` (works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [claude-agent-sdk](claude-agent-sdk/claude_agent.py) | Python | Claude Agent SDK (`ClaudeSDKClient` + in-process SDK MCP server) researcher grounded in current English Wikipedia using `wikivectors.claude_agent_sdk` (`wikivectors_mcp_server` + `wikivectors_allowed_tools`, or `--check` to test the MCP server directly). |
+| [camel-agent](camel-agent/camel_agent.py) | Python | CAMEL-AI (`ChatAgent` + `WikiVectorsToolkit`) researcher grounded in current English Wikipedia using `wikivectors.camel` (`BaseToolkit` + OpenAI-strict `FunctionTool` objects, works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
 | [node-openai-agents](node-openai-agents/researcher.mjs) | Node.js | OpenAI Agents SDK (`@openai/agents`) researcher grounded in current English Wikipedia using `wikivectors/openai-agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [node-mastra-agent](node-mastra-agent/agent.mjs) | Node.js | Mastra (`@mastra/core`) researcher grounded in current English Wikipedia using `wikivectors/mastra` (5 Mastra tools, zero Zod dependency, works with OpenAI, Anthropic, Gemini, or Ollama / Groq / OpenRouter). |
@@ -139,6 +140,10 @@ python pipecat-agent/pipecat_agent.py "Who won the 2026 FIFA World Cup, and who 
 python claude-agent-sdk/claude_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 # Or test the in-process SDK MCP server directly (no Claude key needed):
 python claude-agent-sdk/claude_agent.py --check "Who won the 2026 FIFA World Cup?"
+
+# CAMEL-AI (pip install "wikivectors[camel]>=0.32"):
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+python camel-agent/camel_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
 
 python watch-pages/watch.py "Taylor Swift" "Elon Musk"
 ```
