@@ -141,3 +141,22 @@ func TestAgentModeWithMockModel(t *testing.T) {
 		t.Fatalf("expected tool trace on stderr, got: %q", errBuf.String())
 	}
 }
+
+func TestResolveAPIKey(t *testing.T) {
+	cases := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"primary", map[string]string{"WIKIVECTORS_KEY": `  "Bearer wv_primary"  `, "WIKIVECTORS_API_KEY": "wv_alias"}, "wv_primary"},
+		{"fallback", map[string]string{"WIKIVECTORS_KEY": "   ", "WIKIVECTORS_API_KEY": `Bearer "wv_alias"`}, "wv_alias"},
+		{"single_quotes", map[string]string{"WIKIVECTORS_API_KEY": `'bearer wv_single'`}, "wv_single"},
+		{"missing", map[string]string{}, ""},
+	}
+	for _, tc := range cases {
+		got := resolveAPIKey(func(k string) string { return tc.env[k] })
+		if got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

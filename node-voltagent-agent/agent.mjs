@@ -102,10 +102,29 @@ export async function createModel(config, deps = {}) {
   return provider.chatModel(config.model);
 }
 
+function unquote(val) {
+  return val.length >= 2 && (val[0] === '"' || val[0] === "'") && val.at(-1) === val[0]
+    ? val.slice(1, -1).trim()
+    : val;
+}
+
+function cleanApiKey(raw) {
+  if (typeof raw !== "string") return "";
+  let val = unquote(raw.trim());
+  if (/^bearer\s+/i.test(val)) {
+    val = unquote(val.replace(/^bearer\s+/i, "").trim());
+  }
+  return val;
+}
+
+function resolveApiKey(env = process.env) {
+  return cleanApiKey(env?.WIKIVECTORS_KEY) || cleanApiKey(env?.WIKIVECTORS_API_KEY);
+}
+
 export async function runRetrieve(question, { limit = 3, env = process.env } = {}, deps = {}) {
-  const apiKey = (env.WIKIVECTORS_KEY || "").trim();
+  const apiKey = resolveApiKey(env);
   if (!apiKey && !deps.wikivectorsRetriever) {
-    throw new Error("Set WIKIVECTORS_KEY. Get a free key at https://wikivectors.com/#get-key");
+    throw new Error("Set WIKIVECTORS_KEY (or WIKIVECTORS_API_KEY). Get a free key at https://wikivectors.com/#get-key");
   }
   const makeRetriever = deps.wikivectorsRetriever
     ?? (await import("wikivectors/voltagent")).wikivectorsRetriever;
@@ -117,9 +136,9 @@ export async function runRetrieve(question, { limit = 3, env = process.env } = {
 }
 
 export async function runAgent(question, { limit = 3, only = null, rag = false, env = process.env } = {}, deps = {}) {
-  const apiKey = (env.WIKIVECTORS_KEY || "").trim();
+  const apiKey = resolveApiKey(env);
   if (!apiKey && !deps.wikivectorsToolkit && !deps.wikivectorsRetriever) {
-    throw new Error("Set WIKIVECTORS_KEY. Get a free key at https://wikivectors.com/#get-key");
+    throw new Error("Set WIKIVECTORS_KEY (or WIKIVECTORS_API_KEY). Get a free key at https://wikivectors.com/#get-key");
   }
   const modelConfig = resolveModelConfig(env);
   const model = deps.model ?? await createModel(modelConfig, deps);

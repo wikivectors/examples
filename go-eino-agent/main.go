@@ -73,6 +73,28 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
+func unquoteAPIKey(s string) string {
+	if len(s) >= 2 && (s[0] == '"' || s[0] == '\'') && s[len(s)-1] == s[0] {
+		return strings.TrimSpace(s[1 : len(s)-1])
+	}
+	return s
+}
+
+func cleanAPIKey(raw string) string {
+	val := unquoteAPIKey(strings.TrimSpace(raw))
+	if len(val) >= 7 && strings.EqualFold(val[:6], "bearer") && (val[6] == ' ' || val[6] == '\t') {
+		val = unquoteAPIKey(strings.TrimSpace(val[7:]))
+	}
+	return val
+}
+
+func resolveAPIKey(getenv func(string) string) string {
+	if key := cleanAPIKey(getenv("WIKIVECTORS_KEY")); key != "" {
+		return key
+	}
+	return cleanAPIKey(getenv("WIKIVECTORS_API_KEY"))
+}
+
 func parseArgs(args []string) (cliOptions, error) {
 	opts := cliOptions{
 		limit: 3,
@@ -213,7 +235,7 @@ func run(ctx context.Context, args []string, deps runDeps) error {
 		if base := strings.TrimSpace(deps.getenv("WIKIVECTORS_URL")); base != "" {
 			clientOpts = append(clientOpts, wikivectors.WithBaseURL(base))
 		}
-		wv, err = wikivectors.New(deps.getenv("WIKIVECTORS_KEY"), clientOpts...)
+		wv, err = wikivectors.New(resolveAPIKey(deps.getenv), clientOpts...)
 		if err != nil {
 			return fmt.Errorf("wikivectors client: %w", err)
 		}

@@ -165,3 +165,41 @@ test("main prints usage on --help and writes retriever or agent output", async (
   assert.match(outRet.get(), /Ada Lovelace/);
   assert.match(outRet.get(), /1 passage retrieved/);
 });
+
+test("runRetrieve and runAgent support WIKIVECTORS_KEY > WIKIVECTORS_API_KEY with quote/Bearer trimming", async () => {
+  let seenRetrieveKey = "";
+  await runRetrieve(
+    "Ada",
+    { env: { WIKIVECTORS_KEY: "   ", WIKIVECTORS_API_KEY: '  "Bearer wv_live_alias"  ' } },
+    {
+      wikivectorsRetriever: (opts) => {
+        seenRetrieveKey = opts.apiKey;
+        return { retrieve: async (_q, { context }) => { context.set("wikivectors.references", []); return "ok"; } };
+      },
+    },
+  );
+  assert.equal(seenRetrieveKey, "wv_live_alias");
+
+  let seenAgentKey = "";
+  class FakeAgent {
+    async generateText() { return { text: "ok", steps: [] }; }
+  }
+  await runAgent(
+    "Ada",
+    { env: { WIKIVECTORS_KEY: "Bearer 'wv_live_primary'", WIKIVECTORS_API_KEY: "wv_live_alias", OPENAI_API_KEY: "sk-test" } },
+    {
+      Agent: FakeAgent,
+      wikivectorsToolkit: (opts) => { seenAgentKey = opts.apiKey; return {}; },
+    },
+  );
+  assert.equal(seenAgentKey, "wv_live_primary");
+
+  await assert.rejects(
+    () => runRetrieve("Ada", { env: {} }),
+    /WIKIVECTORS_KEY.*WIKIVECTORS_API_KEY/,
+  );
+  await assert.rejects(
+    () => runAgent("Ada", { env: { OPENAI_API_KEY: "sk-test" } }),
+    /WIKIVECTORS_KEY.*WIKIVECTORS_API_KEY/,
+  );
+});
