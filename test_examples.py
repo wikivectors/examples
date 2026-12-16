@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for d in ("agno-agent", "autogen-agent", "camel-agent", "cited-answer", "claude-agent-sdk", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "livekit-agent", "microsoft-agent-framework", "openai-agents", "pipecat-agent", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
+for d in ("agno-agent", "autogen-agent", "camel-agent", "cited-answer", "claude-agent-sdk", "crewai-agent", "dspy-agent", "fact-check", "google-adk-agent", "ground-any-llm", "haystack-agent", "langchain-agent", "livekit-agent", "microsoft-agent-framework", "openai-agents", "pipecat-agent", "pydantic-ai-agent", "smolagents-agent", "strands-agent", "tool-calling-agent", "watch-pages"):
     sys.path.insert(0, os.path.join(HERE, d))
 
 try:
@@ -34,6 +34,7 @@ import claude_agent  # noqa: E402
 import crew  # noqa: E402
 import dspy_agent  # noqa: E402
 import haystack_agent  # noqa: E402
+import langchain_agent  # noqa: E402
 import livekit_agent  # noqa: E402
 import pipecat_agent  # noqa: E402
 import pydantic_agent  # noqa: E402
@@ -1865,6 +1866,180 @@ class CamelAgentExample(unittest.TestCase):
 
         out_help = io.StringIO()
         self.assertEqual(camel_agent.main(["camel_agent.py", "--help"], out=out_help), 0)
+        self.assertIn("Usage:", out_help.getvalue())
+
+
+class LangChainAgentExample(unittest.TestCase):
+    def test_parse_args_and_resolve_api_key(self):
+        self.assertEqual(
+            langchain_agent.parse_args(
+                ["langchain_agent.py", "--retrieve", "--limit", "4", "--only", "search_wikipedia,answer_wikipedia_question", "Who", "won?"]
+            ),
+            (True, ["search_wikipedia", "answer_wikipedia_question"], 4, ["Who", "won?"]),
+        )
+        self.assertEqual(langchain_agent.parse_args(["langchain_agent.py", "--help"]), (False, None, 3, None))
+        with self.assertRaises(SystemExit):
+            langchain_agent.parse_args(["langchain_agent.py", "--limit", "99", "hi"])
+
+        self.assertEqual(langchain_agent.resolve_api_key({"WIKIVECTORS_KEY": "wv_live_primary", "WIKIVECTORS_API_KEY": "wv_live_fallback"}), "wv_live_primary")
+        self.assertEqual(langchain_agent.resolve_api_key({"WIKIVECTORS_API_KEY": '  "Bearer wv_live_fallback"  '}), "wv_live_fallback")
+        self.assertEqual(langchain_agent.resolve_api_key({"WIKIVECTORS_KEY": "'wv_live_quoted'"}), "wv_live_quoted")
+        self.assertEqual(langchain_agent.resolve_api_key({}), "")
+
+    def test_build_model_env_providers(self):
+        created = []
+
+        def fake_chat(**kw):
+            created.append(kw)
+            return ("chat", kw)
+
+        m = langchain_agent.build_model(
+            {"LLM_BASE_URL": "http://localhost:11434/v1/", "LLM_MODEL": "qwen3-coder-32k:latest"},
+            chat_cls=fake_chat,
+        )
+        self.assertEqual(
+            m,
+            (
+                "chat",
+                {
+                    "model": "qwen3-coder-32k:latest",
+                    "base_url": "http://localhost:11434/v1",
+                    "api_key": "ollama",
+                },
+            ),
+        )
+        self.assertEqual(
+            langchain_agent.build_model({"OPENAI_API_KEY": "sk-test"}, chat_cls=fake_chat),
+            ("chat", {"model": "gpt-4o-mini", "api_key": "sk-test"}),
+        )
+        self.assertEqual(
+            langchain_agent.build_model({"GEMINI_API_KEY": "gm-test"}, chat_cls=fake_chat),
+            (
+                "chat",
+                {
+                    "model": "gemini-2.5-flash",
+                    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+                    "api_key": "gm-test",
+                },
+            ),
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            langchain_agent.build_model({"LLM_BASE_URL": "http://localhost:11434/v1"}, chat_cls=fake_chat)
+        self.assertIn("LLM_MODEL", str(ctx.exception))
+
+        with self.assertRaises(SystemExit) as ctx2:
+            langchain_agent.build_model({}, chat_cls=fake_chat)
+        self.assertIn("OPENAI_API_KEY", str(ctx2.exception))
+
+    def test_main_retrieve_and_agent_modes(self):
+        seen = {}
+
+        class FakeDoc:
+            def __init__(self, content, metadata):
+                self.page_content = content
+                self.metadata = metadata
+
+        class FakeRetriever:
+            def __init__(self, k=3, **kw):
+                seen["retriever_init"] = (k, kw)
+
+            def invoke(self, q):
+                seen["retrieve_q"] = q
+                return [
+                    FakeDoc(
+                        "Spain won the 2026 FIFA World Cup final.",
+                        {
+                            "title": "2026 FIFA World Cup",
+                            "section": "Final",
+                            "permalink": "https://en.wikipedia.org/w/index.php?oldid=1390648811",
+                        },
+                    )
+                ]
+
+        out_r = io.StringIO()
+        code_r = langchain_agent.main(
+            ["langchain_agent.py", "--retrieve", "--limit", "2", "Who", "won?"],
+            out=out_r,
+            env={"WIKIVECTORS_KEY": "wv_live_test"},
+            make_retriever=FakeRetriever,
+        )
+        self.assertEqual(code_r, 0)
+        self.assertEqual(seen["retriever_init"][0], 2)
+        self.assertEqual(seen["retrieve_q"], "Who won?")
+        self.assertIn("2026 FIFA World Cup", out_r.getvalue())
+        self.assertIn("oldid=1390648811", out_r.getvalue())
+        self.assertIn("CC BY-SA 4.0", out_r.getvalue())
+
+        class FakeTool:
+            def __init__(self, name):
+                self.name = name
+                self.calls = []
+
+            def invoke(self, args):
+                self.calls.append(args)
+                return {"results": [{"title": "2026 FIFA World Cup", "permalink": "https://en.wikipedia.org/w/index.php?oldid=1390648811"}]}
+
+        fake_tool = FakeTool("search_wikipedia")
+
+        def fake_tools(api_key=None, limit=3, only=None):
+            seen["tools"] = (api_key, limit, only)
+            return [fake_tool]
+
+        class FakeResponse:
+            def __init__(self, content, tool_calls=None):
+                self.content = content
+                self.tool_calls = tool_calls or []
+
+        class FakeBoundModel:
+            def __init__(self):
+                self.turns = []
+
+            def invoke(self, messages):
+                self.turns.append(list(messages))
+                if len(self.turns) == 1:
+                    return FakeResponse("", tool_calls=[{"id": "call_1", "name": "search_wikipedia", "args": {"query": "Who won?"}}])
+                return FakeResponse("Spain won (https://en.wikipedia.org/w/index.php?oldid=1390648811, CC BY-SA 4.0).")
+
+        bound = FakeBoundModel()
+
+        class FakeModel:
+            def bind_tools(self, tools):
+                seen["bound_tools"] = tools
+                return bound
+
+        class FakeMsg:
+            def __init__(self, kind, content="", **kw):
+                self.kind = kind
+                self.content = content
+                self.kw = kw
+
+        out_a = io.StringIO()
+        code_a = langchain_agent.main(
+            ["langchain_agent.py", "--limit", "4", "--only", "search_wikipedia", "Who", "won?"],
+            out=out_a,
+            env={"WIKIVECTORS_API_KEY": "Bearer wv_live_test"},
+            make_tools=fake_tools,
+            make_model=lambda env=None: FakeModel(),
+            msg_classes=(
+                lambda content: FakeMsg("system", content),
+                lambda content: FakeMsg("human", content),
+                lambda content, tool_call_id="": FakeMsg("tool", content, tool_call_id=tool_call_id),
+            ),
+        )
+        self.assertEqual(code_a, 0)
+        self.assertEqual(seen["tools"], ("wv_live_test", 4, ["search_wikipedia"]))
+        self.assertEqual(seen["bound_tools"], [fake_tool])
+        self.assertEqual(fake_tool.calls, [{"query": "Who won?"}])
+        self.assertEqual(len(bound.turns), 2)
+        self.assertIn("Spain won", out_a.getvalue())
+
+        out_usage = io.StringIO()
+        self.assertEqual(langchain_agent.main(["langchain_agent.py"], out=out_usage), 2)
+        self.assertIn("Usage:", out_usage.getvalue())
+
+        out_help = io.StringIO()
+        self.assertEqual(langchain_agent.main(["langchain_agent.py", "--help"], out=out_help), 0)
         self.assertIn("Usage:", out_help.getvalue())
 
 

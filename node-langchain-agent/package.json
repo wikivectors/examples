@@ -1,0 +1,18 @@
+{
+  "name": "wikivectors-node-langchain-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LangChain.js researcher agent and WikiVectorsRetriever grounded in current English Wikipedia using wikivectors/langchain.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@langchain/core": "^1.5.4",
+    "@langchain/openai": "^1.8.0",
+    "wikivectors": "^0.32.0"
+  }
+}

@@ -23,6 +23,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 |---|---|---|
 | [cited-answer](cited-answer/answer.py) | Python | Ask a question, get a short answer and its sources. When Wikipedia doesn't say, you get "No answer" with the reason. |
 | [tool-calling-agent](tool-calling-agent/agent.py) | Python | Tool-calling agent for OpenAI (or Ollama, Groq, OpenRouter), Anthropic, and Google Gemini using `wikivectors.tools` (5 Wikipedia tools, zero extra packages). |
+| [langchain-agent](langchain-agent/langchain_agent.py) | Python | LangChain researcher agent and `WikiVectorsRetriever` grounded in current English Wikipedia using `wikivectors.langchain` (`BaseTool` tools + retriever, works with OpenAI, Gemini, or Ollama / LM Studio). |
 | [crewai-agent](crewai-agent/crew.py) | Python | CrewAI researcher agent grounded in current English Wikipedia using `wikivectors.crewai` (`BaseTool` subclasses, works with OpenAI, Ollama, Anthropic, or Gemini). |
 | [openai-agents](openai-agents/researcher.py) | Python | OpenAI Agents SDK researcher grounded in current English Wikipedia using `wikivectors.openai_agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [smolagents-agent](smolagents-agent/smol_agent.py) | Python | Hugging Face smolagents (`ToolCallingAgent` / `CodeAgent`) grounded in current English Wikipedia using `wikivectors.smolagents` (`Tool` subclasses, works with OpenAI or Ollama / Groq / OpenRouter). |
@@ -39,6 +40,7 @@ Each one is a single file. Every passage comes with its Wikipedia link and revis
 | [claude-agent-sdk](claude-agent-sdk/claude_agent.py) | Python | Claude Agent SDK (`ClaudeSDKClient` + in-process SDK MCP server) researcher grounded in current English Wikipedia using `wikivectors.claude_agent_sdk` (`wikivectors_mcp_server` + `wikivectors_allowed_tools`, or `--check` to test the MCP server directly). |
 | [camel-agent](camel-agent/camel_agent.py) | Python | CAMEL-AI (`ChatAgent` + `WikiVectorsToolkit`) researcher grounded in current English Wikipedia using `wikivectors.camel` (`BaseToolkit` + OpenAI-strict `FunctionTool` objects, works with OpenAI, Anthropic, Gemini, or Ollama / LM Studio). |
 | [node-tool-calling-agent](node-tool-calling-agent/agent.mjs) | Node.js | The same OpenAI / Anthropic / Gemini tool-calling agent in plain JavaScript using `wikivectors/tools` (Node 18+, zero extra dependencies beyond `wikivectors`). |
+| [node-langchain-agent](node-langchain-agent/agent.mjs) | Node.js | LangChain.js researcher agent and `WikiVectorsRetriever` grounded in current English Wikipedia using `wikivectors/langchain` (5 LangChain.js tools + retriever, works with OpenAI, Gemini, or Ollama / LM Studio). |
 | [node-openai-agents](node-openai-agents/researcher.mjs) | Node.js | OpenAI Agents SDK (`@openai/agents`) researcher grounded in current English Wikipedia using `wikivectors/openai-agents` (strict `FunctionTool` objects, works with OpenAI Responses API or Ollama / Groq / OpenRouter). |
 | [node-mastra-agent](node-mastra-agent/agent.mjs) | Node.js | Mastra (`@mastra/core`) researcher grounded in current English Wikipedia using `wikivectors/mastra` (5 Mastra tools, zero Zod dependency, works with OpenAI, Anthropic, Gemini, or Ollama / Groq / OpenRouter). |
 | [node-llamaindex-agent](node-llamaindex-agent/agent.mjs) | Node.js | LlamaIndex.TS (`@llamaindex/workflow`) researcher and `WikiVectorsRetriever` grounded in current English Wikipedia using `wikivectors/llamaindex` (5 `FunctionTool` objects + retriever, works with OpenAI or Ollama / Groq / OpenRouter, or `--retrieve` with no LLM). |
@@ -79,6 +81,12 @@ python ground-any-llm/chat.py "Who is the current UK prime minister?"
 # tool-calling agent (OpenAI, Ollama, Groq, OpenRouter, Anthropic, or Gemini):
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 python tool-calling-agent/agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+
+# LangChain (pip install "wikivectors[langchain]>=0.15" langchain-openai):
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+python langchain-agent/langchain_agent.py "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+# Or retriever-only WikiVectorsRetriever (no LLM needed):
+python langchain-agent/langchain_agent.py --retrieve --limit 3 "Who won the 2026 FIFA World Cup?"
 
 # CrewAI agent (pip install "wikivectors[crewai]>=0.18"):
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
@@ -160,6 +168,12 @@ node check.mjs \
 cd ../node-tool-calling-agent && npm install
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
 node agent.mjs "Who won the 2026 FIFA World Cup, and what was the score in the final?"
+
+cd ../node-langchain-agent && npm install
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
+node agent.mjs "Who won the 2026 FIFA World Cup, and who did they beat in the final?"
+# Or retriever only (no LLM needed):
+node agent.mjs --retrieve --limit 3 "who won the 2026 FIFA World Cup"
 
 cd ../node-openai-agents && npm install
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3-coder-32k:latest
@@ -276,7 +290,7 @@ After the free 1,000, it's $2 per 1,000 searches, prepaid. See [pricing](https:/
 
 ```bash
 python -m unittest discover -s . -p "test_*.py"
-node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs node-google-adk-agent/agent.test.mjs node-genkit-agent/agent.test.mjs node-livekit-agent/agent.test.mjs node-claude-agent-sdk/agent.test.mjs node-tanstack-ai/agent.test.mjs node-voltagent-agent/agent.test.mjs
+node --test node-fact-check/check.test.mjs node-tool-calling-agent/agent.test.mjs node-langchain-agent/agent.test.mjs node-openai-agents/researcher.test.mjs node-mastra-agent/agent.test.mjs node-llamaindex-agent/agent.test.mjs node-strands-agent/agent.test.mjs node-google-adk-agent/agent.test.mjs node-genkit-agent/agent.test.mjs node-livekit-agent/agent.test.mjs node-claude-agent-sdk/agent.test.mjs node-tanstack-ai/agent.test.mjs node-voltagent-agent/agent.test.mjs
 (cd go-tool-calling-agent && go test ./...)
 (cd go-langchaingo-agent && go test ./...)
 (cd go-google-adk-agent && go test ./...)
